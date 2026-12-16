@@ -18,18 +18,13 @@
 
 <header class="bar bar--top">
   <div class="bar__group">
-    <span class="wordmark">nota<b>Write</b></span>
-    <button class="btn btn--icon" data-action="import" title="Open a MusicXML file" aria-label="Open a MusicXML file">
-      <svg viewBox="0 0 16 16" class="ico"><path d="M2 4.5A1.5 1.5 0 013.5 3h2.8l1.2 1.5h5A1.5 1.5 0 0114 6v6a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-    </button>
-    <input id="title" class="title-input" value="Untitled" aria-label="Score title" spellcheck="false">
+    <span class="wordmark"><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#096e68"/><path d="M10 22V11L23 7v12M10 14l13-4" fill="none" stroke="white" stroke-width="2"/><g fill="white"><ellipse cx="7.5" cy="22" rx="3.8" ry="2.9"/><ellipse cx="20.5" cy="19" rx="3.8" ry="2.9"/></g></svg>nota<b>Write</b></span>
+    <button class="btn" data-action="new" id="newscore">＋ New</button>
+    <button class="btn" id="library">Scores</button>
+        
   </div>
 
   <div class="bar__group bar__group--center">
-    <button id="pencil" class="btn" aria-label="Pencil" aria-pressed="false" disabled>
-      <svg class="ico" viewBox="0 0 20 20"><path d="M3 13L14 2l4 4L7 17l-5 1zM12 4l4 4M3 13l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      <span class="btn__label">Pencil</span>
-    </button>
     <button id="play" class="btn btn--primary" aria-label="Play">
       <svg viewBox="0 0 16 16" class="ico"><path d="M4 2.5v11l9-5.5z"/></svg>
       <span class="btn__label">Play</span>
@@ -41,6 +36,9 @@
   </div>
 
   <div class="bar__group">
+    <button id="audio" class="btn" aria-label="Sound settings" title="Sound settings">
+      <svg class="ico" viewBox="0 0 20 20"><path d="M2 7h4l5-4v14l-5-4H2z"/><path d="M14 6q4 4 0 8M16 3q7 7 0 14" stroke="currentColor" stroke-width="1.6" fill="none"/></svg><span class="btn__label">Sound</span>
+    </button>
     <button id="undo" class="btn btn--icon" title="Undo (⌘Z)" aria-label="Undo">
       <svg viewBox="0 0 16 16" class="ico"><path d="M3 7h6.5a3.5 3.5 0 110 7H7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 4.2L2.6 7l2.9 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -53,6 +51,42 @@
   </div>
 </header>
 
+<div class="workstrip">
+  <div class="docname"><input id="title" class="title-input" value="Untitled" aria-label="Score title" spellcheck="false"><span id="saved">Local draft</span></div>
+  <div class="modes"><button id="tapmode" class="btn">Tap</button>    <button id="pencil" class="btn" aria-label="Pencil" aria-pressed="false" disabled>
+      <svg class="ico" viewBox="0 0 20 20"><path d="M3 13L14 2l4 4L7 17l-5 1zM12 4l4 4M3 13l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span class="btn__label">Pencil</span>
+    </button>
+</div>
+  <div class="scoretools"><span id="location"></span><button class="btn" data-action="add-bar">＋ Bar</button><button class="btn" data-action="export-musicxml" id="export">Export XML</button></div>
+</div>
+<dialog class="studio" id="newdialog">
+ <form id="createform">
+  <small>NOTAWRITE</small><h2>New score</h2>
+  <label>Title<input id="newtitle" maxlength="150" placeholder="Untitled" autofocus></label>
+  <label>Instrumentation<select id="template"></select></label>
+  <div class="counts"><label>Measures<input id="bars" type="number" min="1" max="128" value="8" required></label>
+  <label>Time signature<select id="newmeter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>2/2</option><option>12/8</option></select></label></div>
+  <p>Your current score stays in Scores on this device.</p>
+  <output class="problem"></output>
+  <div class="dialogbuttons"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn--primary" type="submit">Create score</button></div>
+ </form>
+</dialog>
+<dialog class="studio" id="drafts">
+ <small>ON THIS DEVICE</small><h2>Scores</h2>
+ <div class="dialogbuttons"><button class="btn" data-action="import" data-close>Import MusicXML</button><button class="btn btn--primary" data-action="new" data-close>＋ New score</button></div>
+ <output class="problem"></output><div id="scorelist"></div>
+ <div class="dialogbuttons"><button class="btn" data-close>Close</button></div>
+</dialog>
+<dialog class="studio" id="sounddialog">
+ <small>PLAYBACK</small><h2>Sound</h2>
+ <label>Audio output<select id="engine"><option value="live">Live instruments</option><option value="media">Compatibility · piano</option></select></label>
+ <label>Volume <output id="voltext"></output><input type="range" id="volume" min="0" max="100" value="80"></label>
+ <label class="check"><input type="checkbox" id="hear" checked> Hear notes as I write</label>
+ <p>If playback is silent, try the other output and test again.</p>
+ <output id="diagnostic" aria-live="polite"></output>
+ <div class="dialogbuttons"><button id="testaudio" class="btn btn--primary">Test sound</button><button class="btn" data-close>Done</button></div>
+</dialog>
 <aside id="panel" class="panel" hidden>
   <div class="panel__grid">
     <label class="field">
@@ -86,8 +120,6 @@
     <button class="btn" data-action="save-cloud">Save to cloud</button>
     <button class="btn" data-action="open-cloud">Open…</button>
     <span class="panel__sep"></span>
-    <select id="template" aria-label="Score template"></select>
-    <button class="btn btn--quiet" data-action="new">New from template</button>
   </div>
 
   <p class="panel__build" id="build-info">build …</p>
@@ -113,12 +145,13 @@
   <p>In Review first, check the reading and undo stray strokes before Convert. After conversion use the pitch arrows, duration buttons or Undo.</p>
   <form method="dialog"><button class="btn btn--primary">Got it</button></form>
 </dialog>
-<main id="sheet" class="sheet" tabindex="0" aria-label="Score"></main>
-<p class="sheet-hint" id="sheet-hint" hidden>
-  Tap a staff line to write a note, or
-  <button class="linkish" data-action="import">open a MusicXML file</button>.
-  Files from Audiveris and MuseScore (<code>.mxl</code>) open directly.
-</p>
+<main id="sheet" class="sheet" tabindex="0" aria-label="Score"><div class="sheet__pages"></div>
+<div class="sheet-hint" id="sheet-hint" hidden>
+ <b>Write your first note</b>
+ Choose a duration below and tap the staff, or switch to Pencil.
+ <button class="linkish" data-action="import">Import MusicXML</button>
+</div>
+</main>
 <div id="pitch-chip" class="pitch-chip" hidden aria-live="polite"></div>
 
 <footer class="bar bar--palette" id="palette">

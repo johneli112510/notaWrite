@@ -3,7 +3,7 @@ import { setupPencil } from './ink/pencil.js';
 // goes through the history, which goes through the operation log.
 
 import {
-  makeScore, cloneScore, CLEFS, staffRuns, meterAt, keySigAt, clefAt,
+  makeScore, cloneScore, midiOf, CLEFS, staffRuns, meterAt, keySigAt, clefAt,
   ARTICULATIONS, ORNAMENTS, DYNAMICS, BARLINES,
 } from './model/score.js';
 import { TEMPLATES, INSTRUMENT_PRESETS, SOUNDS, templateById } from './model/templates.js';
@@ -70,6 +70,7 @@ async function boot() {
   wireBarInspector();
   wireKeyboard();
   wirePlayback();
+  wireStudio();
 
   try {
     await editor.init();
@@ -341,7 +342,7 @@ function renderStaveList() {
 function wireStaves() {
   const list = $('#stave-list');
 
-  list.addEventListener('click', (e) => {
+  list.addEventListener('click', async (e) => {
     const row = e.target.closest('.stave');
     if (!row) return;
     const partId = row.dataset.part;
@@ -352,7 +353,7 @@ function wireStaves() {
     if (e.target.closest('[data-remove]')) {
       const part = history.score.parts.find((p) => p.id === partId);
       const label = part && part.name ? `"${part.name}"` : 'this staff';
-      if (confirm(`Remove ${label} and everything written on it?`)) editor.removePart(partId);
+      if (await choose(`Remove ${label} and everything written on it?`, ['Remove staff']) === 0) editor.removePart(partId);
       return;
     }
 
@@ -389,6 +390,7 @@ function escapeHtml(value) {
 
 function syncChrome() {
   if (!editor) return;
+  $('#location').textContent = 'Bar '+(editor.focusBar+1)+' of '+history.score.parts[0].measures.length;
   const { armed } = editor;
 
   document.querySelectorAll('[data-dur]').forEach((pad) => {
@@ -452,7 +454,7 @@ function wireChrome() {
     if (!pad) return;
     const d = pad.dataset;
 
-    if (d.action) { runAction(d.action); return; }
+    if (d.action) return;
 
     // Marks need something selected; say so rather than failing silently.
     const needsNote = d.artic || d.orn || d.dynam || d.hairpin
@@ -575,13 +577,11 @@ async function runAction(action) {
     }
 
     case 'new': {
-      const template = templateById($('#template').value);
-      if (!confirm(`Start a new ${template.name} score? The current one is saved in this browser until you replace it.`)) return;
-      replaceScore(template.build(4));
-      toast(`New score: ${template.name}`);
+      $('#newdialog .problem').textContent = '';
+      $('#newtitle').value = '';
+      $('#newdialog').showModal();
       break;
     }
-
 
     case 'save-cloud': await saveCloud(); break;
     case 'open-cloud': await openCloud(); break;
@@ -600,7 +600,7 @@ async function importFile(file) {
       : new TextDecoder().decode(buffer);
 
     const imported = musicXmlToScore(text);
-    replaceScore(imported);
+    if (!switchScore(imported)) return;
 
     const parts = imported.parts.length;
     const bars = imported.parts[0] ? imported.parts[0].measures.length : 0;
@@ -644,6 +644,7 @@ function replaceScore(score) {
 
 function wireKeyboard() {
   window.addEventListener('keydown', (e) => {
+    if ($('dialog[open]')) return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'select' || tag === 'textarea' || e.target.isContentEditable) {
       if (e.key === 'Escape') e.target.blur();
@@ -729,12 +730,20 @@ async function togglePlay() {
   if (playback.playing) { playback.stop(); setPlayButton(false); return; }
   const timemap = editor.engraver.timemap || [];
   cursorFrames = buildCursorFrames(timemap);
-  const scheduled = await playback.play(history.score, timemap);
+  if (!playback.volume) { toast('Raise the volume in Sound'); return; }
+  let scheduled;
+  $('#play').disabled = true;
+  try { scheduled = await playback.play(history.score, timemap); }
+  catch(err) {
+    playback.stop(); setPlayButton(false);
+    toast(err.name === 'AbortError' ? 'Stopped' : err.message+' Try Sound → Test sound.',4000);
+    return;
+  } finally { $('#play').disabled = false; }
   if (!scheduled) {
     // Two very different failures look the same from the outside: an empty
     // score, and an audio engine the system never let start.
     const state = playback.audioState;
-    toast(state.startsWith('running') ? 'Nothing to play yet' : `Audio did not start (${state})`);
+    toast(playback.engine === 'media' || state.startsWith('running') ? 'Nothing to play yet' : `Audio did not start (${state})`);
     return;
   }
   setPlayButton(true);
@@ -755,9 +764,153 @@ function setPlayButton(on) {
 let saveTimer = null;
 function saveLocalSoon() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(history.score)); } catch (_) { /* full or private */ }
-  }, 400);
+  $('#saved').textContent = 'Saving…';
+  saveTimer = setTimeout(saveNow, 350);
+}
+
+const ARCHIVE = 'notawrite.draft.v1.';
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try {
+    localStorage.setItem(STORE_KEY,JSON.stringify(history.score));
+    $('#saved').textContent = 'Saved locally';
+    return true;
+  } catch {
+    $('#saved').textContent = 'Unsaved';
+    toast('Storage unavailable. Export MusicXML to keep your work.');
+    return false;
+  }
+}
+
+function switchScore(next) {
+  const ink = window.notaWrite?.ink;
+  const error = message => {
+    const output = $('dialog[open] .problem');
+    if (output) output.textContent = message;
+    else toast(message,4000);
+    return false;
+  };
+  if (ink?.strokes.length || ink?.current) return error('Convert or clear the pending Pencil strokes first.');
+  if (!next?.parts?.length || !next.parts[0].measures?.length) return error('Unable to read this score.');
+  const old = history.score;
+  if (!saveNow()) return error('Save failed. Check device storage before switching scores.');
+  try {
+    const key = ARCHIVE + old.id;
+    localStorage.setItem(key,JSON.stringify({score:old,time:Date.now()}));
+    localStorage.setItem(STORE_KEY,JSON.stringify(next));
+  } catch {
+    return error('Unable to save. Export the current score and check available storage.');
+  }
+  playback.stop(); setPlayButton(false);
+  editor.focusedBar = 0;
+  editor.armed = {dur:4,dots:0,accid:null,rest:false,chord:false};
+  $('#panel').hidden = true;
+  $('#menu-toggle').setAttribute('aria-expanded','false');
+  replaceScore(next);
+  sheet.scrollTo(0,0);
+  window.showTab('notes');
+  $('dialog[open]')?.close();
+  $('#saved').textContent = 'Saved locally';
+  return true;
+}
+
+function wireStudio() {
+  for (const button of document.querySelectorAll('[data-close]')) {
+    button.onclick = () => button.closest('dialog').close();
+  }
+  $('#tapmode').onclick = () => {
+    if (window.notaWrite.ink.enabled) $('#pencil').click();
+    else window.showTab('notes');
+  };
+  $('#createform').onsubmit = e => {
+    e.preventDefault();
+    const next = templateById($('#template').value).build(Number($('#bars').value));
+    next.title = $('#newtitle').value.trim() || 'Untitled';
+    [next.scoreDef.meterCount,next.scoreDef.meterUnit] = $('#newmeter').value.split('/').map(Number);
+    if (switchScore(next)) toast('Created ' + next.title);
+  };
+  $('#library').onclick = () => {
+    const list = $('#scorelist'), problem = $('#drafts .problem');
+    list.replaceChildren();
+    problem.textContent = '';
+    const entries = [];
+    try {
+      for (const key of Object.keys(localStorage).filter(k=>k.startsWith(ARCHIVE))) {
+        const entry = JSON.parse(localStorage.getItem(key));
+        if (entry.score.id !== history.score.id) entries.push(entry);
+      }
+    } catch { problem.textContent = 'Some saved scores could not be read.'; }
+    entries.sort((a,b)=>b.time-a.time);
+    entries.unshift({score:history.score});
+    for (const {score,time} of entries) {
+      const button = document.createElement('button'), detail = document.createElement('span');
+      button.className = 'btn';
+      button.disabled = !time;
+      button.textContent = score.title || 'Untitled';
+      detail.textContent = (time ? new Date(time).toLocaleString() : 'Open now') + ' · ' +
+        score.parts.length+(score.parts.length===1?' staff':' staves')+' · '+score.parts[0].measures.length+' bars';
+      button.append(detail);
+      button.onclick = () => switchScore(score);
+      list.append(button);
+    }
+    $('#drafts').showModal();
+  };
+  window.addEventListener('pagehide',()=>{if(saveTimer) saveNow();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && saveTimer) saveNow();});
+
+  const engine = $('#engine'), volume = $('#volume'), hear = $('#hear'), diag = $('#diagnostic');
+  try {
+    const prefs = JSON.parse(localStorage.getItem('notawrite.sound') || '{}');
+    engine.value = prefs.engine === 'media' ? 'media' : 'live';
+    volume.value = prefs.volume ?? 80;
+    hear.checked = prefs.hear !== false;
+  } catch {}
+  function configure() {
+    playback.engine = engine.value;
+    playback.volume = Number(volume.value)/100;
+    $('#voltext').textContent = volume.value+'%';
+    if (playback.master) playback.master.gain.value = playback.volume;
+    try {
+      localStorage.setItem('notawrite.sound',JSON.stringify({engine:engine.value,volume:volume.value,hear:hear.checked}));
+    } catch {}
+  }
+  configure();
+  volume.oninput = hear.onchange = configure;
+  engine.onchange = () => { playback.stop(); setPlayButton(false); configure(); diag.textContent=''; };
+  $('#audio').onclick = () => {
+    playback.stop(); setPlayButton(false);
+    diag.textContent = 'Test plays three rising notes.';
+    $('#sounddialog').showModal();
+  };
+  $('#testaudio').onclick = async () => {
+    if (!playback.volume) {diag.textContent='Volume is zero. Raise the slider.';return;}
+    try {
+      await playback.preview([60,64,67].map((midi,i)=>({midi,at:i*.32,length:.31})));
+      diag.textContent = engine.value==='live' ? 'Live audio · '+playback.audioState : 'Compatibility audio · piano';
+    } catch (err) { diag.textContent='Sound could not start. '+err.message; }
+  };
+  const prime = () => {
+    if (hear.checked && playback.engine==='live' && playback.ctx?.state!=='running')
+      playback.unlock().catch(()=>{});
+  };
+  for (const event of ['pointerdown','pointerup','touchend']) {
+    document.addEventListener(event,e=>{
+      if (e.target.closest('#sheet,.ink,#convert')) prime();
+    },{capture:true,passive:true});
+  }
+  history.onChange((score,reason)=>{
+    if (!hear.checked || playback.playing || reason!=='do') return;
+    const op = history.past.at(-1)?.op;
+    const insert = [...(op?.ops || [op])].reverse().find(o=>o?.type==='insertElement');
+    if (!insert || insert.element.kind==='rest') return;
+    const part = score.parts.find(p=>p.id===insert.partId);
+    if (!part) return;
+    const notes = insert.element.notes || [insert.element];
+    playback.preview(notes.map(n=>({midi:midiOf(n,keySigAt(score,part,insert.mi))+(part.transpose||0),
+      sound:part.sound,at:0,length:.34}))).catch(err=>{
+        if(err.name!=='AbortError') toast('Try Sound → Test sound');
+      });
+  });
 }
 
 function loadLocal() {
@@ -793,6 +946,33 @@ async function saveCloud() {
   }
 }
 
+function choose(title, choices) {
+  const dialog = document.createElement('dialog');
+  dialog.className='studio';
+  const h = document.createElement('h2');
+  h.textContent = title;
+  dialog.append(h);
+  let pick = -1;
+  const cancel = document.createElement('button');
+  cancel.className='btn';
+  cancel.textContent='Cancel';
+  cancel.autofocus = true;
+  cancel.onclick = () => dialog.close();
+  for (const [index,label] of choices.entries()) {
+    const button = document.createElement('button');
+    button.className='btn choice';
+    button.textContent=label;
+    button.onclick=()=>{pick=index; dialog.close();};
+    dialog.append(button);
+  }
+  dialog.append(cancel);
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{dialog.remove(); resolve(pick);};
+    dialog.showModal();
+  });
+}
+
 async function openCloud() {
   try {
     const res = await fetch(api('/api/scores'), { headers: { 'x-device-id': deviceId() } });
@@ -800,16 +980,14 @@ async function openCloud() {
     const { scores } = await res.json();
     if (!scores || !scores.length) { toast('No saved scores yet'); return; }
 
-    const lines = scores.map((s, i) => `${i + 1}. ${s.title}  (${new Date(s.updated).toLocaleString()})`);
-    const pick = prompt(`Open which score?\n\n${lines.join('\n')}`, '1');
-    const index = Number(pick) - 1;
-    if (Number.isNaN(index) || !scores[index]) return;
+    const index = await choose('Open cloud score',scores.map(s=>s.title+' · '+new Date(s.updated).toLocaleString()));
+    if (index < 0) return;
 
     const one = await fetch(api(`/api/scores/${encodeURIComponent(scores[index].id)}`), {
       headers: { 'x-device-id': deviceId() },
     });
     if (!one.ok) throw new Error('fetch failed');
-    replaceScore(await one.json());
+    if (!switchScore(await one.json())) return;
     toast(`Opened ${scores[index].title}`);
   } catch (err) {
     toast('Cloud is not reachable', 3000);

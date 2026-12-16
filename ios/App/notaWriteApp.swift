@@ -17,6 +17,7 @@ struct notaWriteApp: App {
                 .ignoresSafeArea()
                 .statusBarHidden(false)
                 .onAppear {
+                    AudioSession.shared.activate()
                     // A score on a music stand must not dim mid-piece.
                     UIApplication.shared.isIdleTimerDisabled = true
                 }

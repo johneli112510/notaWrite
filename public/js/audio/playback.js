@@ -4,6 +4,7 @@
 // The voice here is a short additive patch, not a sampler. Swapping it for the
 // sampled instruments is a change to `voice()` alone - nothing else moves.
 
+import { pianoWave } from './media.js';
 import { midiOf, keySigAt } from '../model/score.js';
 
 const A4 = 440;
@@ -40,10 +41,13 @@ export function instrumentFor(sound) {
 
 export class Playback {
   constructor() {
+    this.volume = .8;
+    this.engine = 'live';
+    this.serial = 0;
     this.ctx = null;
     this.master = null;
     this.playing = false;
-    this.nodes = [];
+    this.nodes = new Set();
     this.startedAt = 0;
     this.offsetMs = 0;
     this.onTick = null;
@@ -55,21 +59,17 @@ export class Playback {
   // iOS will not start audio outside a real gesture, so this is called from
   // the transport button rather than on load.
   async unlock() {
-    if (!this.ctx) {
+    if (!this.ctx || this.ctx.state === 'closed') {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
       const Ctx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new Ctx();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.9;
-
-      this.reverb = this.ctx.createConvolver();
-      this.reverb.buffer = makeImpulse(this.ctx, 1.6, 2.4);
-      this.wet = this.ctx.createGain();
-      this.wet.gain.value = 0.22;
-
-      this.master.connect(this.ctx.destination);
-      this.master.connect(this.wet);
-      this.wet.connect(this.reverb);
-      this.reverb.connect(this.ctx.destination);
+      this.master.gain.value = this.volume;
+      this.limiter = this.ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -10;
+      this.limiter.ratio.value = 8;
+      this.master.connect(this.limiter);
+      this.limiter.connect(this.ctx.destination);
 
       // A WKWebView does not always bring its audio unit up for a Web Audio
       // graph alone. Playing one silent sample inside the gesture that created
@@ -87,7 +87,13 @@ export class Playback {
     // resume() must be called in the same task as the gesture, so it is not
     // awaited behind anything else.
     if (this.ctx.state !== 'running') {
-      try { await this.ctx.resume(); } catch (_) { /* reported by audioState */ }
+      let timeout;
+      try {
+        await Promise.race([this.ctx.resume(), new Promise((_,reject)=>{
+          timeout=setTimeout(()=>reject(new Error('Audio paused. Try Sound → Compatibility.')),2200);
+        })]);
+      } finally { clearTimeout(timeout); }
+      if (this.ctx.state !== 'running') throw new Error('Audio suspended. Try Sound → Compatibility.');
     }
     return this.ctx;
   }
@@ -98,7 +104,7 @@ export class Playback {
   /// the next Play silent.
   watchForSuspension() {
     const wake = () => {
-      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (this.ctx && ['suspended','interrupted'].includes(this.ctx.state)) this.ctx.resume().catch(() => {});
     };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     window.addEventListener('pageshow', wake);
@@ -140,7 +146,11 @@ export class Playback {
       osc.connect(g); g.connect(gain);
       osc.start(startAt);
       osc.stop(stopAt);
-      this.nodes.push(osc, g);
+      this.nodes.add(osc); this.nodes.add(g);
+      osc.onended = () => {
+        osc.disconnect(); g.disconnect();
+        this.nodes.delete(osc); this.nodes.delete(g);
+      };
     }
 
     const tone = ctx.createBiquadFilter();
@@ -148,13 +158,17 @@ export class Playback {
     tone.frequency.setValueAtTime(Math.min(11000, freq * spec.bright), startAt);
     gain.connect(tone);
     tone.connect(this.master);
-    this.nodes.push(gain, tone);
+
   }
 
   // Build note start and end times from the timemap, then schedule them.
   async play(score, timemap, { fromMs = 0 } = {}) {
-    await this.unlock();
-    this.stop(true);
+    this.stop();
+    const serial = this.serial;
+    if (this.engine === 'live') {
+      await this.unlock();
+      if (serial !== this.serial) return 0;
+    }
 
     // Each id remembers the part it came from, so the right timbre and the
     // right transposition follow it to the sampler.
@@ -189,72 +203,77 @@ export class Playback {
     }
     for (const [id, start] of open) events.push({ id, start, end: lastMs });
 
-    this.durationMs = Math.max(lastMs, ...events.map((e) => e.end), 0);
-
-    const now = this.ctx.currentTime + 0.08;
-    let scheduled = 0;
-
+    const notes = [];
     for (const ev of events) {
-      if (ev.end <= fromMs) continue;
       const hit = byId.get(ev.id);
-      if (!hit) continue;
-
-      const { el, part, keySig } = hit;
-      const startSec = now + Math.max(0, ev.start - fromMs) / 1000;
-      const durSec = Math.max(0.05, (ev.end - ev.start) / 1000);
-      // A transposing instrument is written in one key and sounds in another.
-      const shift = part.transpose || 0;
-      const sound = part.sound || 'piano';
-
-      if (el.kind === 'note') {
-        this.voice(midiOf(el, keySig) + shift, startSec, durSec, 0.8, sound);
-        scheduled++;
-      } else if (el.kind === 'chord') {
-        for (const n of el.notes) {
-          this.voice(midiOf(n, keySig) + shift, startSec, durSec, 0.68, sound);
-          scheduled++;
-        }
+      if (!hit || ev.end <= fromMs || ev.end <= ev.start) continue;
+      const {el,part,keySig} = hit;
+      for (const note of el.kind === 'chord' ? el.notes : el.kind === 'note' ? [el] : []) {
+        notes.push({midi:midiOf(note,keySig)+(part.transpose||0), sound:part.sound,
+          at:Math.max(0,ev.start-fromMs)/1000,length:(ev.end-Math.max(fromMs,ev.start))/1000});
       }
     }
-
+    if (!notes.length) return 0;
+    this.durationMs = notes.reduce((max,n)=>Math.max(max,(n.at+n.length)*1000),0)+fromMs;
+    let now = 0;
+    if (this.engine === 'media') {
+      await this.playMedia(notes);
+      if (serial !== this.serial) return 0;
+    } else {
+      now = this.ctx.currentTime + .05;
+      for(const n of notes) this.voice(n.midi,now+n.at,n.length,.85,n.sound);
+    }
     this.playing = true;
     this.startedAt = now;
     this.offsetMs = fromMs;
     this.tick();
-    return scheduled;
+    return notes.length;
+  }
+
+  async playMedia(notes) {
+    const blob = pianoWave(notes,this.volume);
+    this.mediaURL = URL.createObjectURL(blob);
+    const audio = this.media = new Audio(this.mediaURL);
+    audio.onended = () => {
+      if (this.media === audio) { this.stop(); this.onEnd?.(); }
+    };
+    await audio.play();
+  }
+
+  async preview(notes) {
+    if (this.playing || !notes.length) return;
+    this.stop(true);
+    const serial = this.serial;
+    if (this.engine === 'media') return this.playMedia(notes);
+    await this.unlock();
+    if (serial !== this.serial) return;
+    for(const n of notes) this.voice(n.midi,this.ctx.currentTime+.015+n.at,n.length,.85,n.sound);
   }
 
   tick() {
     if (!this.playing) return;
-    const ms = this.offsetMs + (this.ctx.currentTime - this.startedAt) * 1000;
+    const ms = this.offsetMs + (this.media ? this.media.currentTime : this.ctx.currentTime - this.startedAt) * 1000;
     if (this.onTick) this.onTick(Math.max(0, ms));
     if (ms > this.durationMs + 400) { this.stop(); if (this.onEnd) this.onEnd(); return; }
     this.raf = requestAnimationFrame(() => this.tick());
   }
 
   stop(silent = false) {
+    this.serial++;
+    if (this.media) {
+      this.media.onended = null;
+      this.media.pause();
+      URL.revokeObjectURL(this.mediaURL);
+      this.media = null;
+    }
     this.playing = false;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = null;
     for (const node of this.nodes) {
       try { if (node.stop) node.stop(); node.disconnect(); } catch (_) { /* already gone */ }
     }
-    this.nodes = [];
+    this.nodes = new Set();
     if (!silent && this.onTick) this.onTick(null);
   }
 }
 
-// A cheap decaying-noise impulse. Replace with a real recorded response
-// (OpenAIR has free ones) when the sampled instruments land.
-function makeImpulse(ctx, seconds, decay) {
-  const rate = ctx.sampleRate;
-  const length = Math.floor(rate * seconds);
-  const buffer = ctx.createBuffer(2, length, rate);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = buffer.getChannelData(ch);
-    for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
-    }
-  }
-  return buffer;
-}
