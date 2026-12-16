@@ -1,0 +1,44 @@
+# XcodeGen manifest. The .xcodeproj is generated rather than committed, so
+# there is no project file to merge-conflict over.
+#
+#   brew install xcodegen
+#   cd ios && xcodegen generate && open notaWrite.xcodeproj
+
+name: notaWrite
+
+options:
+  bundleIdPrefix: app.eligioardales
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    SWIFT_STRICT_CONCURRENCY: minimal
+
+targets:
+  notaWrite:
+    type: application
+    platform: iOS
+
+    sources:
+      - path: App
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.eligioardales.notawrite
+        PRODUCT_NAME: notaWrite
+        INFOPLIST_FILE: App/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+        GENERATE_INFOPLIST_FILE: "NO"
+        SUPPORTS_MACCATALYST: "NO"
+        # CI builds without a signing identity; Xcode on your own Mac overrides
+        # this from the Signing & Capabilities tab.
+        CODE_SIGN_STYLE: Automatic

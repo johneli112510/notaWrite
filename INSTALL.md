@@ -97,6 +97,52 @@ should get *Saved to cloud* rather than a fallback message.
 
 ---
 
+## Putting it on GitHub
+
+The repo is ready to push as it stands — `.gitignore` already excludes
+`node_modules/`, `.wrangler/` and any `.dev.vars` files, so no secrets or build
+junk go up.
+
+With the GitHub CLI:
+
+```bash
+cd notaWrite
+git init -b main
+git add .
+git commit -m "notaWrite: notation editor, playback, MusicXML"
+gh repo create notawrite --private --source=. --push
+```
+
+Without it, create an empty repo at [github.com/new](https://github.com/new)
+(no README, no .gitignore — this folder has both), then:
+
+```bash
+cd notaWrite
+git init -b main
+git add .
+git commit -m "notaWrite: notation editor, playback, MusicXML"
+git remote add origin git@github.com:YOUR_USERNAME/notawrite.git
+git push -u origin main
+```
+
+### One thing to know before you push
+
+`public/vendor/verovio-toolkit-wasm.js` is about 7 MB. That is well inside
+GitHub's limits — the warning threshold is 50 MB and the hard block is 100 MB —
+so it commits normally and needs no Git LFS. It is vendored on purpose: the app
+has to engrave with no network, and keeping it in the repo is what makes
+`wrangler deploy` work with nothing installed first.
+
+### Deploying on push
+
+Cloudflare Workers Builds does this already: connect the repo once in
+Cloudflare, and every push rebuilds and deploys on its own. That is the setup
+in use, and it needs no GitHub secret and no workflow file.
+
+Deploying by hand with `npx wrangler deploy` still works whenever you want it.
+
+---
+
 ## Put it on your own domain
 
 The domain has to already be in the same Cloudflare account. Edit
@@ -110,7 +156,107 @@ Then `npx wrangler deploy` again. Cloudflare creates the DNS record itself.
 
 ---
 
-## Install it on the iPad
+## The native iPad app (.ipa)
+
+`ios/` holds a native iOS shell, built the same way as Voice Guides Pro: an
+XcodeGen manifest, no committed `.xcodeproj`, and a GitHub Actions workflow that
+compiles it on a macOS runner and produces an **unsigned `.ipa`**.
+
+It is a wrapper, not a rewrite. A native rewrite is not realistic here — the
+engraving is Verovio, and there is no Swift equivalent to port it to.
+
+### The app loads your live site
+
+This is the important design choice. The shell points at
+`https://notawrite.johneli112510.workers.dev` rather than bundling a copy of the
+web files. That means:
+
+- **Deploying updates the installed app.** Push to GitHub, Cloudflare rebuilds,
+  and the app picks it up next launch. No new IPA, no re-signing, no reinstall.
+- **It still works offline.** The service worker caches everything on first
+  launch. Only the very first run needs a connection.
+- **You almost never rebuild the IPA** — only when the native shell itself
+  changes, which is rare.
+
+If the address ever changes, it is one line in `ios/App/WebHost.swift`:
+
+```swift
+static let siteURL = URL(string: "https://notawrite.johneli112510.workers.dev")!
+```
+
+### Getting the IPA from GitHub
+
+The workflow runs when anything under `ios/` changes, or on demand.
+
+1. Push the repo to GitHub.
+2. Open the **Actions** tab. A run called **iOS build** starts.
+3. Wait 5–10 minutes. macOS runners are slow to start.
+4. Open the finished run and scroll to **Artifacts**.
+5. Download `notaWrite-unsigned-ipa`. The `.ipa` is inside the zip.
+
+To run it without changing anything, use **Actions → iOS build → Run workflow**.
+
+Tagging a release also attaches the IPA to it:
+
+```bash
+git tag v0.1.0 && git push --tags
+```
+
+### Installing it from Windows
+
+The IPA is unsigned and will not install as it stands. Sideloadly signs it with
+your own Apple ID on the way in.
+
+**Once, to set up:**
+
+1. Install **iTunes** and **iCloud** from apple.com — not the
+   Microsoft Store versions, which do not let Sideloadly talk to the device.
+   If you have the Store versions, remove them first.
+2. Install **Sideloadly** from [sideloadly.io](https://sideloadly.io).
+   Windows 7 and up; 10 or 11 recommended.
+
+**Each time you install:**
+
+3. Connect the iPad by USB and unlock it.
+4. Open Sideloadly, drag the `.ipa` in, enter your Apple ID, press **Start**.
+   The password is asked separately and goes to Apple, not to Sideloadly.
+5. On the iPad: **Settings → General → VPN & Device Management** → tap your
+   Apple ID → **Trust**.
+
+### The 7-day problem, and how much it matters
+
+A free Apple ID signs apps for **7 days**. After that the app stops opening and
+has to be signed again. A computer is needed for each install, though Sideloadly
+can refresh over Wi-Fi once the first USB install is done.
+
+Because the app loads the live site, this is less painful than it sounds: the
+weekly refresh is only to keep the *shell* alive. Your actual work — scores,
+features, fixes — flows in through Cloudflare and never waits on a signature.
+
+If the weekly refresh becomes annoying, the alternatives are:
+
+| | Free Apple ID | Apple Developer Program |
+|---|---|---|
+| Cost | nothing | **US$99 a year** |
+| Install | Sideloadly from the PC | TestFlight, straight onto the iPad |
+| Lasts | 7 days | a year |
+| Others can install | no | yes |
+
+With the paid account you never touch the PC again; without it, you do, weekly.
+
+### A caveat worth stating plainly
+
+The Swift in `ios/` has never been compiled — this workspace has no Xcode and no
+iOS SDK. That is exactly the gap flagged in the Voice Guides Pro audit, so the
+workflow compiles on every push rather than only when someone remembers to try.
+Expect the first run to surface something; the error will be in the Actions log.
+
+It is deliberately small — under 200 lines across three files — so there is not
+much that can be wrong.
+
+---
+
+## Install it on the iPad (web app)
 
 notaWrite is a Progressive Web App, so it installs from the browser rather than
 the App Store.

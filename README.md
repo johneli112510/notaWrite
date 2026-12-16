@@ -90,6 +90,8 @@ public/
     ui/editor.js         clicks and keys to operations
     audio/playback.js    timemap to Web Audio
     app.js               wiring
+ios/                     native iPad shell - loads the live site, XcodeGen
+\.github/workflows/       iOS build - compiles the shell, produces the IPA
 schema.sql               D1: an index of scores. The notation lives in R2.
 setup.sh                 optional: turns on cloud save
 INSTALL.md               install, deploy, iPad, troubleshooting

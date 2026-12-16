@@ -1,0 +1,107 @@
+# Builds the native iOS app and produces an UNSIGNED .ipa.
+#
+# The point of running this on every push is that the Swift actually gets
+# compiled. A project that has only ever been syntax-parsed will surprise you
+# the first time it meets a real Xcode.
+#
+# This only runs when ios/ changes. The app loads the live site, so a change to
+# public/ reaches the installed app through a Cloudflare deploy - there is
+# nothing to rebuild here for it.
+#
+# Cost: macOS runners are free and unlimited on public repositories. On a
+# private repo they draw on the account's monthly minutes at ten times the rate
+# of Linux, so a private repo on the free plan gets roughly 200 macOS minutes.
+#
+# The .ipa this produces is unsigned and will NOT install on a device as is.
+# See INSTALL.md - signing happens outside CI.
+
+name: iOS build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build and archive
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project notaWrite.xcodeproj \
+            -scheme notaWrite \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/notaWrite.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package an unsigned IPA
+        working-directory: ios
+        run: |
+          cd build
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R notaWrite.xcarchive/Products/Applications/notaWrite.app Payload/
+          zip -qry notaWrite-unsigned.ipa Payload
+          ls -lh notaWrite-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notaWrite-unsigned-ipa
+          path: ios/build/notaWrite-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notaWrite-unsigned-ipa
+
+      - name: Attach the IPA to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: notaWrite-unsigned.ipa
+          body: |
+            Unsigned build. It will not install until it is signed —
+            see INSTALL.md for the two ways to do that.

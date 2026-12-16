@@ -12,6 +12,11 @@ const DURATIONS = [1, 2, 4, 8, 16, 32];
 const STORE_KEY = 'notawrite.score.v1';
 const DEVICE_KEY = 'notawrite.device.v1';
 
+// Same origin on the web. The native shell injects an absolute URL here so a
+// bundled build can still reach the Cloudflare API; empty means local only.
+const API_BASE = (typeof window !== 'undefined' && window.NOTAWRITE_API_BASE) || '';
+const api = (path) => `${API_BASE}${path}`;
+
 const $ = (sel) => document.querySelector(sel);
 const sheet = $('#sheet');
 
@@ -351,7 +356,7 @@ function deviceId() {
 async function saveCloud() {
   const score = history.score;
   try {
-    const res = await fetch('/api/scores', {
+    const res = await fetch(api('/api/scores'), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-device-id': deviceId() },
       body: JSON.stringify({ id: score.id, title: score.title, score }),
@@ -365,7 +370,7 @@ async function saveCloud() {
 
 async function openCloud() {
   try {
-    const res = await fetch('/api/scores', { headers: { 'x-device-id': deviceId() } });
+    const res = await fetch(api('/api/scores'), { headers: { 'x-device-id': deviceId() } });
     if (!res.ok) throw new Error('list failed');
     const { scores } = await res.json();
     if (!scores || !scores.length) { toast('No saved scores yet'); return; }
@@ -375,7 +380,7 @@ async function openCloud() {
     const index = Number(pick) - 1;
     if (Number.isNaN(index) || !scores[index]) return;
 
-    const one = await fetch(`/api/scores/${encodeURIComponent(scores[index].id)}`, {
+    const one = await fetch(api(`/api/scores/${encodeURIComponent(scores[index].id)}`), {
       headers: { 'x-device-id': deviceId() },
     });
     if (!one.ok) throw new Error('fetch failed');

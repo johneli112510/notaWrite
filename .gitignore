@@ -3,3 +3,8 @@ node_modules/
 .dev.vars*
 .DS_Store
 test/
+
+# XcodeGen output — regenerate with `cd ios && xcodegen generate`
+ios/*.xcodeproj
+ios/build/
+ios/DerivedData/
