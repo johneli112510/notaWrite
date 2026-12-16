@@ -36,12 +36,54 @@ export function makeGroup({ label = '', symbol = 'bracket' } = {}) {
 
 // --- construction ---------------------------------------------------------
 
+// Everything that can hang off a note. All optional, all null or empty until
+// something is put there, so an untouched note stays small.
+function markings() {
+  return {
+    tie: null,          // 'i' | 't'
+    artic: [],          // 'stacc' | 'acc' | 'ten' | 'marc' | 'stacciss'
+    ornament: null,     // 'trill' | 'mordent' | 'mordent-upper' | 'turn'
+    fermata: false,
+    dynam: null,        // 'pp' ... 'ff'
+    hairpin: null,      // 'cres' | 'dim' - runs to the next dynamic or bar end
+    slur: false,        // slurs to the following note
+    grace: null,        // 'acc' | 'unacc'
+    tuplet: null,       // { id, num, numbase }
+  };
+}
+
+export const ARTICULATIONS = {
+  stacc: 'Staccato',
+  acc: 'Accent',
+  ten: 'Tenuto',
+  marc: 'Marcato',
+  stacciss: 'Staccatissimo',
+};
+
+export const ORNAMENTS = {
+  trill: 'Trill',
+  mordent: 'Mordent',
+  'mordent-upper': 'Upper mordent',
+  turn: 'Turn',
+};
+
+export const DYNAMICS = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'fp'];
+
+export const BARLINES = {
+  '': 'Normal',
+  dbl: 'Double',
+  end: 'Final',
+  rptstart: 'Repeat start',
+  rptend: 'Repeat end',
+  rptboth: 'Repeat both',
+};
+
 export function makeNote({ pname = 'c', oct = 4, accid = null, dur = 4, dots = 0 } = {}) {
-  return { id: newId('n'), kind: 'note', pname, oct, accid, dur, dots, tie: null, artic: [] };
+  return { id: newId('n'), kind: 'note', pname, oct, accid, dur, dots, ...markings() };
 }
 
 export function makeRest({ dur = 4, dots = 0 } = {}) {
-  return { id: newId('r'), kind: 'rest', dur, dots };
+  return { id: newId('r'), kind: 'rest', dur, dots, fermata: false, tuplet: null };
 }
 
 export function makeChord({ notes = [], dur = 4, dots = 0 } = {}) {
@@ -53,8 +95,7 @@ export function makeChord({ notes = [], dur = 4, dots = 0 } = {}) {
     dur,
     dots,
     notes: notes.map((n) => ({ accid: null, ...n, id: n.id || newId('cn') })),
-    tie: null,
-    artic: [],
+    ...markings(),
   };
 }
 
@@ -79,6 +120,10 @@ export function makeMeasure({ voices = null } = {}) {
     keySig: null,    // fifths            - applies to every part
     tempo: null,     // { bpm, text }     - applies to every part
     clef: null,      // clef name         - this part only
+    barline: '',     // '' | dbl | end | rptstart | rptend | rptboth
+    reh: '',         // rehearsal mark, e.g. "A"
+    dir: '',         // free text above the bar, e.g. "rit."
+    
     voices: voices || [makeVoice(1, [])],
   };
 }
@@ -183,7 +228,10 @@ export function getVoice(score, partId, mi, vi) {
 // --- measurement ----------------------------------------------------------
 
 export function elementDuration(el) {
-  return durationToRational(el.dur, el.dots, el.tuplet || null);
+  const t = el.tuplet;
+  // Three in the time of two: each note is numbase/num of its written value.
+  const ratio = t ? { normal: t.numbase, actual: t.num } : null;
+  return durationToRational(el.dur, el.dots, ratio);
 }
 
 export function voiceDuration(voice) {

@@ -17,23 +17,21 @@
 
 name: iOS build
 
-# When this runs:
-#   - automatically, when anything under ios/ changes
-#   - on demand, from Actions -> iOS build -> Run workflow
+# Runs on EVERY push to main, and on demand from
+# Actions -> iOS build -> Run workflow.
 #
-# It does NOT run for changes under public/, and that is deliberate: the app
-# loads the live site, so a web change reaches the installed app through a
-# Cloudflare deploy. Rebuilding the IPA for it would waste macOS minutes and
-# make you re-sign an app that has not changed.
+# It used to run only when ios/ changed, which was cheaper but meant no IPA
+# appeared after a web-only push and no sign of why. Building every time costs
+# macOS minutes - free on a public repo - and is worth it until the build is
+# known good. To go back to building only when the shell changes, put this
+# under the push trigger:
+#
+#   paths:
+#     - 'ios/**'
+#     - '.github/workflows/ios.yml'
 on:
   push:
     branches: [main]
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios.yml'
-  pull_request:
-    paths:
-      - 'ios/**'
   workflow_dispatch:
     inputs:
       release_tag:

@@ -649,6 +649,120 @@ export class Editor {
     this.render();
   }
 
+  // --- markings ------------------------------------------------------------
+  // All of these hang off the selected note. Each is a toggle: pressing the
+  // same one again takes it off, which is what people expect from a palette.
+
+  toggleArtic(name) {
+    this.withSelected(({ element }) => {
+      const list = Array.isArray(element.artic) ? element.artic : [];
+      const artic = list.includes(name) ? list.filter((a) => a !== name) : [...list, name];
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { artic } });
+    });
+  }
+
+  setOrnament(name) {
+    this.withSelected(({ element }) => {
+      const ornament = element.ornament === name ? null : name;
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { ornament } });
+    });
+  }
+
+  toggleFermata() {
+    this.withSelected(({ element }) => {
+      this.history.do({
+        type: 'patchElement', elementId: element.id, patch: { fermata: !element.fermata },
+      });
+    });
+  }
+
+  setDynamic(name) {
+    this.withSelected(({ element }) => {
+      const dynam = element.dynam === name ? null : name;
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { dynam } });
+    });
+  }
+
+  setHairpin(form) {
+    this.withSelected(({ element }) => {
+      const hairpin = element.hairpin === form ? null : form;
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { hairpin } });
+    });
+  }
+
+  toggleSlur() {
+    this.withSelected(({ element }) => {
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { slur: !element.slur } });
+    });
+  }
+
+  toggleGrace() {
+    this.withSelected(({ element }) => {
+      const grace = element.grace ? null : 'acc';
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { grace } });
+    });
+  }
+
+  /// Turns the selected note and the next ones into a tuplet. Three in the
+  /// time of two by default; the notes shrink, so a bar can never overflow
+  /// as a result.
+  makeTuplet(num = 3, numbase = 2) {
+    if (!this.selection) return false;
+    const hit = findElement(this.score, this.selection);
+    if (!hit) return false;
+
+    const voice = hit.part.measures[hit.mi].voices[hit.vi];
+    const members = voice.elements.slice(hit.ei, hit.ei + num);
+
+    if (members.length < num) {
+      this.onPlacement({ blocked: 'tuplet', need: num });
+      return false;
+    }
+    if (members.some((el) => el.tuplet)) {
+      // Pressing it again on an existing tuplet takes it apart.
+      this.history.transact(() => {
+        for (const el of members) {
+          this.history.do({ type: 'patchElement', elementId: el.id, patch: { tuplet: null } });
+        }
+      });
+      this.render();
+      return true;
+    }
+
+    const tuplet = { id: `t${Date.now().toString(36)}`, num, numbase };
+    this.history.transact(() => {
+      for (const el of members) {
+        this.history.do({ type: 'patchElement', elementId: el.id, patch: { tuplet: { ...tuplet } } });
+      }
+    });
+    this.render();
+    return true;
+  }
+
+  // --- bar text and barlines ------------------------------------------------
+
+  setBarlineAt(mi, barline) {
+    this.history.do({ type: 'patchMeasure', mi, patch: { barline } });
+    this.render();
+  }
+
+  setRehAt(mi, reh) {
+    this.history.do({ type: 'patchMeasure', mi, patch: { reh } });
+    this.render();
+  }
+
+  setDirAt(mi, dir) {
+    this.history.do({ type: 'patchMeasure', mi, patch: { dir } });
+    this.render();
+  }
+
+  /// What the selected note currently carries, for lighting up the palette.
+  get selectedMarkings() {
+    if (!this.selection) return null;
+    const hit = findElement(this.score, this.selection);
+    return hit ? hit.element : null;
+  }
+
   // --- playback highlight -------------------------------------------------
 
   setPlayingIds(ids) {

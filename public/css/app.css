@@ -225,11 +225,9 @@ body {
 /* --- palette ------------------------------------------------------------- */
 
 .bar--palette {
+  position: relative;
   min-height: calc(var(--pal-h) + env(safe-area-inset-bottom));
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
-  gap: 14px;
-  flex-wrap: wrap;
 }
 
 .pal {
@@ -474,3 +472,115 @@ body {
 .sheet g.meterSig, .sheet g.keySig, .sheet g.clef, .sheet g.tempo { cursor: pointer; }
 .sheet g.meterSig:hover use, .sheet g.keySig:hover use,
 .sheet g.clef:hover use, .sheet g.tempo:hover text { fill: var(--accent); }
+
+/* --- tabbed toolbar ------------------------------------------------------ */
+
+.bar--palette {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 10px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  flex: 0 0 auto;
+  padding: 8px 12px 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: 7px 7px 0 0;
+}
+.tab:hover { color: var(--text); background: var(--chrome-2); }
+.tab.is-on { color: var(--accent); border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.tabwrap { display: flex; min-height: 62px; }
+
+.tabpanel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 auto;
+  padding: 7px 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tabpanel[hidden] { display: none; }
+
+.pal--fixed {
+  position: absolute;
+  right: 10px;
+  bottom: calc(9px + env(safe-area-inset-bottom));
+  background: var(--chrome-2);
+  z-index: 2;
+}
+
+.pal--wide { gap: 8px; padding: 4px 8px; flex: 0 0 auto; }
+.pal__label { font-size: 13px; color: var(--text-dim); white-space: nowrap; padding: 0 4px; }
+.pal__label b { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+.pad--small { font-size: 15px; font-weight: 650; }
+.pad--glyph sub { font-size: 9px; }
+
+.pal--dyn .pad {
+  width: auto;
+  min-width: 42px;
+  padding: 0 9px;
+  font: italic 650 16px/1 Georgia, 'Times New Roman', serif;
+}
+
+.pal-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  align-self: center;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.inline--grow { flex: 1 1 140px; min-width: 120px; }
+.inline select, .inline input {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--chrome);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+.inline input[type="number"] { width: 68px; text-align: center; font-variant-numeric: tabular-nums; }
+.inline input[type="text"] { width: 100%; }
+.inline select:focus, .inline input:focus { outline: none; border-color: var(--accent); }
+
+/* Room at the right for the pinned pencil and delete pads. */
+.tabpanel { padding-right: 112px; }
+
+@media (max-width: 760px) {
+  .tabpanel { gap: 8px; }
+  .pal--fixed { bottom: calc(7px + env(safe-area-inset-bottom)); right: 6px; }
+}

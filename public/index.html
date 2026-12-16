@@ -47,45 +47,12 @@
 </header>
 
 <aside id="panel" class="panel" hidden>
-  <section class="bar-inspector">
-    <div class="staves__head">
-      <h2 class="staves__title">Bar <span id="bar-number">1</span></h2>
-      <div class="staves__add">
-        <button class="btn btn--icon" data-action="bar-prev" aria-label="Previous bar">‹</button>
-        <button class="btn btn--icon" data-action="bar-next" aria-label="Next bar">›</button>
-        <button class="btn" data-action="insert-bar-here">Insert bar</button>
-        <button class="btn" data-action="remove-bar-here">Remove bar</button>
-      </div>
-    </div>
-
-    <div class="panel__grid">
-      <label class="field">
-        <span class="field__label">Time</span>
-        <select id="bar-meter"></select>
-      </label>
-      <label class="field">
-        <span class="field__label">Key</span>
-        <select id="bar-key"></select>
-      </label>
-      <label class="field">
-        <span class="field__label">Tempo</span>
-        <span class="field__pair">
-          <input id="bar-tempo" type="number" min="20" max="300" placeholder="—" aria-label="Beats per minute">
-          <input id="bar-tempo-text" type="text" placeholder="Allegro" aria-label="Tempo text" spellcheck="false">
-        </span>
-      </label>
-      <label class="field">
-        <span class="field__label">Clef</span>
-        <select id="bar-clef"></select>
-      </label>
-      <label class="field">
-        <span class="field__label">Composer</span>
-        <input id="composer" type="text" placeholder="optional" spellcheck="false">
-      </label>
-    </div>
-
-    <p class="staves__hint">Each change holds from this bar until the next one. Tap a time signature, key or clef in the score to jump here. Clef applies to the highlighted staff only.</p>
-  </section>
+  <div class="panel__grid">
+    <label class="field">
+      <span class="field__label">Composer</span>
+      <input id="composer" type="text" placeholder="optional" spellcheck="false">
+    </label>
+  </div>
 
   <section class="staves">
     <div class="staves__head">
@@ -123,37 +90,131 @@
 <main id="sheet" class="sheet" tabindex="0" aria-label="Score"></main>
 
 <footer class="bar bar--palette" id="palette">
-  <div class="pal pal--durations" role="group" aria-label="Note value"></div>
+  <nav class="tabs" role="tablist" aria-label="Tools">
+    <button class="tab is-on" data-tab="notes" role="tab" aria-selected="true">Notes</button>
+    <button class="tab" data-tab="artic" role="tab" aria-selected="false">Articulations</button>
+    <button class="tab" data-tab="orn" role="tab" aria-selected="false">Ornaments</button>
+    <button class="tab" data-tab="dyn" role="tab" aria-selected="false">Dynamics</button>
+    <button class="tab" data-tab="measures" role="tab" aria-selected="false">Measures</button>
+    <button class="tab" data-tab="text" role="tab" aria-selected="false">Text</button>
+  </nav>
 
-  <div class="pal" role="group" aria-label="Modifiers">
-    <button class="pad" data-dot title="Dotted (.)"><span class="pad__dot">.</span></button>
-    <button class="pad" data-tie title="Tie (T)">
-      <svg viewBox="0 0 24 14" class="pad__svg"><path d="M3 4c4 6 14 6 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-    </button>
+  <div class="tabwrap">
+    <!-- Notes -->
+    <div class="tabpanel is-on" data-panel="notes" role="tabpanel">
+      <div class="pal" role="group" aria-label="Accidentals">
+        <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
+        <button class="pad pad--glyph" data-accid="s" title="Sharp (S)">♯</button>
+        <button class="pad pad--glyph" data-accid="f" title="Flat (F)">♭</button>
+        <button class="pad pad--glyph pad--small" data-accid="ss" title="Double sharp">𝄪</button>
+        <button class="pad pad--glyph pad--small" data-accid="ff" title="Double flat">♭♭</button>
+      </div>
+
+      <div class="pal pal--durations" role="group" aria-label="Note value"></div>
+
+      <div class="pal" role="group" aria-label="Modifiers">
+        <button class="pad" data-dot title="Dotted (.)"><span class="pad__dot">.</span></button>
+        <button class="pad" data-tie title="Tie (T)">
+          <svg viewBox="0 0 24 14" class="pad__svg"><path d="M3 4c4 6 14 6 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button class="pad" data-slur title="Slur to next note">
+          <svg viewBox="0 0 24 16" class="pad__svg"><path d="M2 12c5-9 15-9 20 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="2" cy="12" r="1.8" fill="currentColor"/><circle cx="22" cy="12" r="1.8" fill="currentColor"/></svg>
+        </button>
+        <button class="pad pad--glyph pad--small" data-tuplet="3" title="Triplet — select the first of three notes">3</button>
+        <button class="pad pad--glyph pad--small" data-grace title="Grace note">♪<sub>g</sub></button>
+        <button class="pad" data-rest title="Rest (R)">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M8 5l4 5-3 2.4 4 2.6-1 4 .6-4.6-4.4-2.2 3-2.2z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint" id="hint">Tap a staff line to place a note</p>
+    </div>
+
+    <!-- Articulations -->
+    <div class="tabpanel" data-panel="artic" role="tabpanel" hidden>
+      <div class="pal" role="group" aria-label="Articulations">
+        <button class="pad pad--glyph" data-artic="stacc" title="Staccato">·</button>
+        <button class="pad pad--glyph" data-artic="acc" title="Accent">&gt;</button>
+        <button class="pad pad--glyph" data-artic="ten" title="Tenuto">–</button>
+        <button class="pad pad--glyph" data-artic="marc" title="Marcato">^</button>
+        <button class="pad pad--glyph" data-artic="stacciss" title="Staccatissimo">▾</button>
+        <button class="pad" data-fermata title="Fermata">
+          <svg viewBox="0 0 24 18" class="pad__svg"><path d="M3 15a9 9 0 0118 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2.1" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint">Select a note first. Press again to remove.</p>
+    </div>
+
+    <!-- Ornaments -->
+    <div class="tabpanel" data-panel="orn" role="tabpanel" hidden>
+      <div class="pal" role="group" aria-label="Ornaments">
+        <button class="pad pad--glyph pad--small" data-orn="trill" title="Trill">tr</button>
+        <button class="pad" data-orn="mordent" title="Mordent">
+          <svg viewBox="0 0 26 16" class="pad__svg"><path d="M2 10l4-5 4 5 4-5 4 5 4-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 3v10" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
+        <button class="pad" data-orn="mordent-upper" title="Upper mordent">
+          <svg viewBox="0 0 26 16" class="pad__svg"><path d="M2 10l4-5 4 5 4-5 4 5 4-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad" data-orn="turn" title="Turn">
+          <svg viewBox="0 0 26 16" class="pad__svg"><path d="M3 10c0-4 5-4 6 0s5 4 6 0 5-4 6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint">Select a note first. Press again to remove.</p>
+    </div>
+
+    <!-- Dynamics -->
+    <div class="tabpanel" data-panel="dyn" role="tabpanel" hidden>
+      <div class="pal pal--dyn" role="group" aria-label="Dynamic marks"></div>
+      <div class="pal" role="group" aria-label="Hairpins">
+        <button class="pad" data-hairpin="cres" title="Crescendo from this note">
+          <svg viewBox="0 0 30 14" class="pad__svg"><path d="M28 2L2 7l26 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad" data-hairpin="dim" title="Diminuendo from this note">
+          <svg viewBox="0 0 30 14" class="pad__svg"><path d="M2 2l26 5-26 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint">A hairpin runs to the next dynamic, or the bar end.</p>
+    </div>
+
+    <!-- Measures -->
+    <div class="tabpanel" data-panel="measures" role="tabpanel" hidden>
+      <div class="pal pal--wide">
+        <button class="pad pad--glyph pad--small" data-action="bar-prev" title="Previous bar">‹</button>
+        <span class="pal__label">Bar <b id="bar-number">1</b></span>
+        <button class="pad pad--glyph pad--small" data-action="bar-next" title="Next bar">›</button>
+      </div>
+      <div class="pal pal--wide">
+        <label class="inline"><span>Time</span><select id="bar-meter" aria-label="Time signature"></select></label>
+        <label class="inline"><span>Key</span><select id="bar-key" aria-label="Key signature"></select></label>
+        <label class="inline"><span>Clef</span><select id="bar-clef" aria-label="Clef"></select></label>
+        <label class="inline"><span>♩=</span><input id="bar-tempo" type="number" min="20" max="300" placeholder="—" aria-label="Beats per minute"></label>
+        <label class="inline"><span>Barline</span><select id="bar-barline" aria-label="Barline"></select></label>
+      </div>
+      <div class="pal pal--wide">
+        <button class="btn" data-action="insert-bar-here">Insert bar</button>
+        <button class="btn" data-action="remove-bar-here">Remove bar</button>
+      </div>
+    </div>
+
+    <!-- Text -->
+    <div class="tabpanel" data-panel="text" role="tabpanel" hidden>
+      <div class="pal pal--wide">
+        <label class="inline"><span>Rehearsal</span><input id="bar-reh" type="text" maxlength="6" placeholder="A" aria-label="Rehearsal mark"></label>
+        <label class="inline inline--grow"><span>Above bar</span><input id="bar-dir" type="text" placeholder="rit." aria-label="Text above the bar"></label>
+        <label class="inline inline--grow"><span>Tempo text</span><input id="bar-tempo-text" type="text" placeholder="Allegro" aria-label="Tempo text"></label>
+      </div>
+      <p class="pal-hint">These apply to the bar shown in the Measures tab.</p>
+    </div>
   </div>
 
-  <div class="pal" role="group" aria-label="Accidentals">
-    <button class="pad pad--glyph" data-accid="s" title="Sharp (S)">♯</button>
-    <button class="pad pad--glyph" data-accid="f" title="Flat (F)">♭</button>
-    <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
-  </div>
-
-  <div class="pal" role="group" aria-label="Pencil">
+  <div class="pal pal--fixed" role="group" aria-label="Pencil and delete">
     <button class="pad" id="pencil" title="Pencil — draw notes (P)" aria-pressed="false">
       <svg viewBox="0 0 24 24" class="pad__svg"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-    </button>
-  </div>
-
-  <div class="pal" role="group" aria-label="Rest and delete">
-    <button class="pad" data-rest title="Rest (R)">
-      <svg viewBox="0 0 24 24" class="pad__svg"><path d="M8 5l4 5-3 2.4 4 2.6-1 4 .6-4.6-4.4-2.2 3-2.2z" fill="currentColor"/></svg>
     </button>
     <button class="pad" data-delete title="Delete (⌫)">
       <svg viewBox="0 0 24 24" class="pad__svg"><path d="M9 4h6m-9 3h12M8.5 7l.8 12h5.4l.8-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
   </div>
 
-  <p class="hint" id="hint">Tap a staff line to place a note</p>
 </footer>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

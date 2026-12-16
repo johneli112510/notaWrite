@@ -3,6 +3,7 @@
 
 import {
   makeScore, cloneScore, CLEFS, staffRuns, meterAt, keySigAt, clefAt,
+  ARTICULATIONS, ORNAMENTS, DYNAMICS, BARLINES,
 } from './model/score.js';
 import { TEMPLATES, INSTRUMENT_PRESETS, SOUNDS, templateById } from './model/templates.js';
 import { History } from './model/history.js';
@@ -12,7 +13,7 @@ import { scoreToMusicXML, musicXmlToScore } from './render/musicxml.js';
 import { scoreToMei } from './render/mei.js';
 import { InkCanvas } from './ink/inkcanvas.js';
 
-const DURATIONS = [1, 2, 4, 8, 16, 32];
+const DURATIONS = [1, 2, 4, 8, 16, 32, 64];
 const STORE_KEY = 'notawrite.score.v1';
 const DEVICE_KEY = 'notawrite.device.v1';
 
@@ -48,7 +49,8 @@ async function boot() {
   // The editor enforces the bar length; this is how it tells the person.
   editor.onPlacement = (info) => {
     if (!info) return;
-    if (info.blocked === 'dot') toast('A dot would overflow the bar', 2200);
+    if (info.blocked === 'tuplet') toast(`A triplet needs ${info.need} notes in a row`, 2400);
+    else if (info.blocked === 'dot') toast('A dot would overflow the bar', 2200);
     else if (info.clamped) toast(`Bar was full — shortened to fit`, 2200);
     else if (info.added) toast('Bar was full — added a bar', 2000);
     else if (info.spilled) toast(`Bar was full — moved to bar ${info.bar}`, 2000);
@@ -57,6 +59,8 @@ async function boot() {
   buildDurationPads();
   buildStavePickers();
   buildBarPickers();
+  buildDynamicPads();
+  wireTabs();
   wireChrome();
   wireStaves();
   wireBarInspector();
@@ -147,7 +151,10 @@ function noteIcon(dur) {
   return `<svg viewBox="0 0 24 30" class="pad__svg" aria-hidden="true">${parts.join('')}</svg>`;
 }
 
-const DURATION_NAMES = { 1: 'Whole', 2: 'Half', 4: 'Quarter', 8: 'Eighth', 16: 'Sixteenth', 32: 'Thirty-second' };
+const DURATION_NAMES = {
+  1: 'Whole', 2: 'Half', 4: 'Quarter', 8: 'Eighth',
+  16: 'Sixteenth', 32: 'Thirty-second', 64: 'Sixty-fourth',
+};
 
 function buildDurationPads() {
   const host = $('.pal--durations');
@@ -155,6 +162,29 @@ function buildDurationPads() {
     `<button class="pad" data-dur="${dur}" title="${DURATION_NAMES[dur]} note (${i + 1})"
        aria-label="${DURATION_NAMES[dur]} note">${noteIcon(dur)}</button>`
   )).join('');
+}
+
+// --- tabs -----------------------------------------------------------------
+
+function wireTabs() {
+  const tabs = [...document.querySelectorAll('.tab')];
+  const panels = [...document.querySelectorAll('.tabpanel')];
+
+  const show = (name) => {
+    for (const tab of tabs) {
+      const on = tab.dataset.tab === name;
+      tab.classList.toggle('is-on', on);
+      tab.setAttribute('aria-selected', String(on));
+    }
+    for (const panel of panels) {
+      const on = panel.dataset.panel === name;
+      panel.hidden = !on;
+      panel.classList.toggle('is-on', on);
+    }
+  };
+
+  for (const tab of tabs) tab.addEventListener('click', () => show(tab.dataset.tab));
+  window.showTab = show;
 }
 
 // --- bar inspector --------------------------------------------------------
@@ -168,6 +198,11 @@ const KEY_NAMES = {
   5: 'B major / G♯ minor', 6: 'F♯ major / D♯ minor', 7: 'C♯ major / A♯ minor',
 };
 
+function buildDynamicPads() {
+  $('.pal--dyn').innerHTML = DYNAMICS
+    .map((d) => `<button class="pad" data-dynam="${d}" title="${d}">${d}</button>`).join('');
+}
+
 function buildBarPickers() {
   // "No change" only means anything after bar 1; bar 1 always states the score's
   // opening signature.
@@ -177,6 +212,8 @@ function buildBarPickers() {
     .map(([f, name]) => `<option value="${f}">${name}</option>`).join('');
   $('#bar-clef').innerHTML = keep + Object.entries(CLEFS)
     .map(([k, c]) => `<option value="${k}">${c.label}</option>`).join('');
+  $('#bar-barline').innerHTML = Object.entries(BARLINES)
+    .map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
 }
 
 function focusedPart() {
@@ -193,6 +230,9 @@ function syncBarInspector() {
 
   const first = mi === 0;
   $('#bar-number').textContent = String(mi + 1);
+  $('#bar-barline').value = measure.barline || '';
+  if (document.activeElement !== $('#bar-reh')) $('#bar-reh').value = measure.reh || '';
+  if (document.activeElement !== $('#bar-dir')) $('#bar-dir').value = measure.dir || '';
 
   const meterSel = $('#bar-meter');
   const keySel = $('#bar-key');
@@ -264,15 +304,14 @@ function wireBarInspector() {
   $('#bar-tempo').addEventListener('change', applyTempo);
   $('#bar-tempo-text').addEventListener('change', applyTempo);
 
+  $('#bar-barline').addEventListener('change', (e) => editor.setBarlineAt(editor.focusBar, e.target.value));
+  $('#bar-reh').addEventListener('change', (e) => editor.setRehAt(editor.focusBar, e.target.value.trim()));
+  $('#bar-dir').addEventListener('change', (e) => editor.setDirAt(editor.focusBar, e.target.value.trim()));
+
+  // Tapping a signature in the score opens the Measures tab on that bar.
   editor.onInspect = () => {
-    const panel = $('#panel');
-    if (panel.hidden) {
-      panel.hidden = false;
-      $('#menu-toggle').setAttribute('aria-expanded', 'true');
-      editor.scheduleRender();
-    }
+    if (window.showTab) window.showTab('measures');
     syncBarInspector();
-    $('#bar-meter').focus({ preventScroll: true });
   };
 }
 
@@ -406,6 +445,17 @@ function syncChrome() {
     pad.classList.toggle('is-on', pad.dataset.accid === armed.accid);
   });
 
+  const marks = editor.selectedMarkings;
+  const has = (sel, on) => document.querySelectorAll(sel).forEach((el) => el.classList.toggle('is-on', on(el)));
+  has('[data-artic]', (el) => !!marks && Array.isArray(marks.artic) && marks.artic.includes(el.dataset.artic));
+  has('[data-orn]', (el) => !!marks && marks.ornament === el.dataset.orn);
+  has('[data-dynam]', (el) => !!marks && marks.dynam === el.dataset.dynam);
+  has('[data-hairpin]', (el) => !!marks && marks.hairpin === el.dataset.hairpin);
+  has('[data-fermata]', () => !!marks && !!marks.fermata);
+  has('[data-slur]', () => !!marks && !!marks.slur);
+  has('[data-grace]', () => !!marks && !!marks.grace);
+  has('[data-tuplet]', () => !!marks && !!marks.tuplet);
+
   $('#undo').disabled = !history.canUndo;
   $('#redo').disabled = !history.canRedo;
 
@@ -419,14 +469,34 @@ function syncChrome() {
 
 function wireChrome() {
   $('#palette').addEventListener('click', (e) => {
-    const pad = e.target.closest('.pad');
+    const pad = e.target.closest('.pad, .btn');
     if (!pad) return;
-    if (pad.dataset.dur) { editor.setRestMode(false); editor.setDuration(Number(pad.dataset.dur)); }
-    else if ('dot' in pad.dataset) editor.toggleDot();
-    else if ('tie' in pad.dataset) editor.toggleTie();
-    else if (pad.dataset.accid) editor.setAccidental(pad.dataset.accid);
-    else if ('rest' in pad.dataset) editor.setRestMode(!editor.armed.rest);
-    else if ('delete' in pad.dataset) editor.deleteSelection();
+    const d = pad.dataset;
+
+    if (d.action) { runAction(d.action); return; }
+
+    // Marks need something selected; say so rather than failing silently.
+    const needsNote = d.artic || d.orn || d.dynam || d.hairpin
+      || 'fermata' in d || 'slur' in d || d.tuplet || 'grace' in d;
+    if (needsNote && !editor.selection) {
+      toast('Select a note first', 1800);
+      return;
+    }
+
+    if (d.dur) { editor.setRestMode(false); editor.setDuration(Number(d.dur)); }
+    else if ('dot' in d) editor.toggleDot();
+    else if ('tie' in d) editor.toggleTie();
+    else if ('slur' in d) editor.toggleSlur();
+    else if (d.accid) editor.setAccidental(d.accid);
+    else if ('rest' in d) editor.setRestMode(!editor.armed.rest);
+    else if ('delete' in d) editor.deleteSelection();
+    else if (d.artic) editor.toggleArtic(d.artic);
+    else if (d.orn) editor.setOrnament(d.orn);
+    else if ('fermata' in d) editor.toggleFermata();
+    else if (d.dynam) editor.setDynamic(d.dynam);
+    else if (d.hairpin) editor.setHairpin(d.hairpin);
+    else if (d.tuplet) editor.makeTuplet(Number(d.tuplet), 2);
+    else if ('grace' in d) editor.toggleGrace();
   });
 
   $('#undo').addEventListener('click', () => { history.undo(); editor.render(); });
@@ -584,7 +654,7 @@ function wireKeyboard() {
 
     const index = DURATIONS.indexOf(0);
     switch (e.key) {
-      case '1': case '2': case '3': case '4': case '5': case '6': {
+      case '1': case '2': case '3': case '4': case '5': case '6': case '7': {
         const dur = DURATIONS[Number(e.key) - 1];
         if (dur) { editor.setRestMode(false); editor.setDuration(dur); }
         e.preventDefault();

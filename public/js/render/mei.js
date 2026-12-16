@@ -31,19 +31,96 @@ function elementXml(el) {
     return `<rest xml:id="${esc(el.id)}" dur="${el.dur}"${dots}/>`;
   }
 
-  if (el.kind === 'chord') {
-    const dots = el.dots ? ` dots="${el.dots}"` : '';
-    const tie = el.tie ? ` tie="${esc(el.tie)}"` : '';
-    const inner = el.notes
-      .map((n) => `<note ${noteXml({ ...n, id: n.id || `${el.id}-${n.pname}${n.oct}` }).join(' ')}/>`)
-      .join('');
-    return `<chord xml:id="${esc(el.id)}" dur="${el.dur}"${dots}${tie}>${inner}</chord>`;
-  }
-
   const dots = el.dots ? ` dots="${el.dots}"` : '';
   const tie = el.tie ? ` tie="${esc(el.tie)}"` : '';
   const artic = el.artic && el.artic.length ? ` artic="${esc(el.artic.join(' '))}"` : '';
-  return `<note ${noteXml(el).join(' ')} dur="${el.dur}"${dots}${tie}${artic}/>`;
+  const grace = el.grace ? ` grace="${esc(el.grace)}" stem.mod="1slash"` : '';
+
+  if (el.kind === 'chord') {
+    const inner = el.notes
+      .map((n) => `<note ${noteXml({ ...n, id: n.id || `${el.id}-${n.pname}${n.oct}` }).join(' ')}/>`)
+      .join('');
+    return `<chord xml:id="${esc(el.id)}" dur="${el.dur}"${dots}${tie}${artic}${grace}>${inner}</chord>`;
+  }
+
+  return `<note ${noteXml(el).join(' ')} dur="${el.dur}"${dots}${tie}${artic}${grace}/>`;
+}
+
+/// Wraps runs of elements that share a tuplet into <tuplet>, leaving the rest
+/// alone. Consecutive membership is what defines the group.
+function voiceBodyXml(voice) {
+  if (!voice.elements.length) return `<mRest xml:id="${esc(voice.id)}-mrest"/>`;
+
+  const out = [];
+  let run = null;
+
+  const flush = () => {
+    if (!run) return;
+    out.push(`<tuplet num="${run.num}" numbase="${run.numbase}">${run.body.join('')}</tuplet>`);
+    run = null;
+  };
+
+  for (const el of voice.elements) {
+    const t = el.tuplet;
+    if (t && run && run.id === t.id) { run.body.push(elementXml(el)); continue; }
+    flush();
+    if (t) run = { id: t.id, num: t.num, numbase: t.numbase, body: [elementXml(el)] };
+    else out.push(elementXml(el));
+  }
+  flush();
+  return out.join('');
+}
+
+/// Marks that attach to a note but live beside the staff in MEI: ornaments,
+/// dynamics, hairpins, slurs and fermatas.
+function controlEventsXml(part, mi, staffNumber) {
+  const measure = part.measures[mi];
+  if (!measure) return '';
+
+  const bits = [];
+
+  for (const voice of measure.voices) {
+    const els = voice.elements;
+
+    els.forEach((el, i) => {
+      const id = `#${esc(el.id)}`;
+
+      if (el.ornament) {
+        const tag = el.ornament === 'turn' ? 'turn'
+          : el.ornament === 'trill' ? 'trill' : 'mordent';
+        const form = el.ornament === 'mordent-upper' ? ' form="upper"'
+          : el.ornament === 'mordent' ? ' form="lower"' : '';
+        bits.push(`<${tag} staff="${staffNumber}" startid="${id}" place="above"${form}/>`);
+      }
+
+      if (el.fermata) {
+        bits.push(`<fermata staff="${staffNumber}" startid="${id}" place="above"/>`);
+      }
+
+      if (el.dynam) {
+        bits.push(`<dynam staff="${staffNumber}" startid="${id}" place="below">${esc(el.dynam)}</dynam>`);
+      }
+
+      if (el.hairpin) {
+        // A hairpin runs from here to the next dynamic mark, or to the end of
+        // the bar if there is not one.
+        let endAt = els.length - 1;
+        for (let j = i + 1; j < els.length; j++) {
+          if (els[j].dynam) { endAt = j; break; }
+        }
+        if (endAt > i) {
+          bits.push(`<hairpin staff="${staffNumber}" startid="${id}" `
+            + `endid="#${esc(els[endAt].id)}" form="${esc(el.hairpin)}" place="below"/>`);
+        }
+      }
+
+      if (el.slur && els[i + 1]) {
+        bits.push(`<slur staff="${staffNumber}" startid="${id}" endid="#${esc(els[i + 1].id)}"/>`);
+      }
+    });
+  }
+
+  return bits.join('');
 }
 
 function clefXml(name) {
@@ -59,16 +136,16 @@ function measureXml(score, mi) {
     if (!measure) return '';
     // A clef change is written at the head of the first voice in this bar.
     const clefChange = measure.clef ? clefXml(measure.clef) : '';
-    const layers = measure.voices.map((voice, vi) => {
-      const body = voice.elements.length
-        ? voice.elements.map(elementXml).join('')
-        // An empty bar still needs something, or Verovio collapses it.
-        : `<mRest xml:id="${esc(voice.id)}-mrest"/>`;
-      return `<layer xml:id="${esc(voice.id)}" n="${voice.n}">`
-        + `${vi === 0 ? clefChange : ''}${body}</layer>`;
-    }).join('');
+    const layers = measure.voices.map((voice, vi) => (
+      `<layer xml:id="${esc(voice.id)}" n="${voice.n}">`
+        + `${vi === 0 ? clefChange : ''}${voiceBodyXml(voice)}</layer>`
+    )).join('');
     return `<staff xml:id="${esc(measure.id)}-s${pi + 1}" n="${pi + 1}">${layers}</staff>`;
   }).join('');
+
+  const controls = score.parts
+    .map((part, pi) => controlEventsXml(part, mi, pi + 1))
+    .join('');
 
   // A mid-score meter change is emitted as a scoreDef before the bar.
   const first = score.parts[0].measures[mi];
@@ -89,8 +166,18 @@ function measureXml(score, mi) {
       + `${esc(text)}</tempo>`;
   }
 
-  return `${pre}<measure xml:id="${esc(first ? first.id : `m${mi}`)}" n="${mi + 1}">`
-    + `${staves}${tempoXml}</measure>`;
+  const marks = [];
+  if (first && first.reh) {
+    marks.push(`<reh staff="1" tstamp="1" place="above"><rend fontweight="bold">${esc(first.reh)}</rend></reh>`);
+  }
+  if (first && first.dir) {
+    marks.push(`<dir staff="1" tstamp="1" place="above">${esc(first.dir)}</dir>`);
+  }
+
+  const right = first && first.barline ? ` right="${esc(first.barline)}"` : '';
+
+  return `${pre}<measure xml:id="${esc(first ? first.id : `m${mi}`)}" n="${mi + 1}"${right}>`
+    + `${staves}${tempoXml}${marks.join('')}${controls}</measure>`;
 }
 
 function staffDefXml(part, index) {
