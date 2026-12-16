@@ -5,8 +5,10 @@
 // sampled instruments is a change to `voice()` alone - nothing else moves.
 
 import { pianoWave } from './media.js';
-import { midiOf, keySigAt } from '../model/score.js';
+import { midiOf, keySigAt, clefAt } from '../model/score.js';
 
+// Octave-down treble is used by the open SATB tenor staff.
+export const soundingShift = (part,mi) => (part.transpose || 0) + (clefAt(part,mi)==='treble8vb' ? -12 : 0);
 const A4 = 440;
 export function midiToHz(midi) { return A4 * Math.pow(2, (midi - 69) / 12); }
 
@@ -162,7 +164,7 @@ export class Playback {
   }
 
   // Build note start and end times from the timemap, then schedule them.
-  async play(score, timemap, { fromMs = 0 } = {}) {
+  async play(score, timemap, { fromMs = 0, untilMs = null, speed = 1, loop = false, mix = null } = {}) {
     this.stop();
     const serial = this.serial;
     if (this.engine === 'live') {
@@ -173,16 +175,19 @@ export class Playback {
     // Each id remembers the part it came from, so the right timbre and the
     // right transposition follow it to the sampler.
     const byId = new Map();
+    this.soundingIds = mix ? new Set() : null;
     for (const part of score.parts) {
+      const level = mix?.get(part.id) ?? 1;
+      if (!level) continue;
       for (let mi = 0; mi < part.measures.length; mi++) {
         // The key in force at this bar, not the one the score opened with.
-        const keySig = keySigAt(score, part, mi);
+        const keySig = keySigAt(score, part, mi), shift = soundingShift(part,mi);
         for (const voice of part.measures[mi].voices) {
           for (const el of voice.elements) {
-            byId.set(el.id, { el, part, keySig });
+            byId.set(el.id, { el, part, keySig, shift, level });
             // A chord is reported by Verovio one notehead at a time.
             if (el.kind === 'chord') {
-              for (const n of el.notes) byId.set(n.id, { el: { ...n, kind: 'note' }, part, keySig });
+              for (const n of el.notes) byId.set(n.id, { el: { ...n, kind: 'note' }, part, keySig, shift, level });
             }
           }
         }
@@ -206,34 +211,64 @@ export class Playback {
     const notes = [];
     for (const ev of events) {
       const hit = byId.get(ev.id);
-      if (!hit || ev.end <= fromMs || ev.end <= ev.start) continue;
-      const {el,part,keySig} = hit;
+      const start = Math.max(ev.start,fromMs), end = Math.min(ev.end,untilMs ?? Infinity);
+      if (!hit || end<=start) continue;
+      const {el,part,keySig,shift,level} = hit;
+      this.soundingIds?.add(ev.id);
       for (const note of el.kind === 'chord' ? el.notes : el.kind === 'note' ? [el] : []) {
-        notes.push({midi:midiOf(note,keySig)+(part.transpose||0), sound:part.sound,
-          at:Math.max(0,ev.start-fromMs)/1000,length:(ev.end-Math.max(fromMs,ev.start))/1000});
+        notes.push({midi:midiOf(note,keySig)+shift, sound:part.sound, level,
+          at:(start-fromMs)/(1000*speed),length:(end-start)/(1000*speed)});
       }
     }
     if (!notes.length) return 0;
-    this.durationMs = notes.reduce((max,n)=>Math.max(max,(n.at+n.length)*1000),0)+fromMs;
-    let now = 0;
+    notes.sort((a,b)=>a.at-b.at);
+    const seconds = untilMs==null ? notes.reduce((max,n)=>Math.max(max,n.at+n.length),0)
+      : (untilMs-fromMs)/(1000*speed);
+    this.durationMs = fromMs+seconds*speed*1000;
+    this.speed = speed;
+    this.period = seconds;
+    this.loop = loop;
+    this.offsetMs = fromMs;
     if (this.engine === 'media') {
-      await this.playMedia(notes);
+      await this.playMedia(notes,untilMs==null?null:seconds,loop);
       if (serial !== this.serial) return 0;
     } else {
-      now = this.ctx.currentTime + .05;
-      for(const n of notes) this.voice(n.midi,now+n.at,n.length,.85,n.sound);
+      this.startedAt = this.ctx.currentTime+.06;
+      // Schedule against the audio clock. Keep only a short window of live
+      // oscillators even on an indefinite loop or a long orchestral score.
+      let i=0, cycle=0;
+      const fill = () => {
+        if (serial!==this.serial) return;
+        const now=this.ctx.currentTime;
+        if (loop && now-this.startedAt>(cycle+1)*seconds) {
+          cycle=Math.floor((now-this.startedAt)/seconds);
+          i=0;
+        }
+        while (true) {
+          const n=notes[i];
+          const at=this.startedAt+cycle*seconds+n.at;
+          if (at>now+.45) break;
+          if (at+n.length>now) this.voice(n.midi,Math.max(at,now),Math.min(n.length,at+n.length-now),.85*n.level,n.sound);
+          if (++i===notes.length) {
+            if (!loop) return;
+            i=0;
+            cycle++;
+          }
+        }
+        this.scheduleTimer=setTimeout(fill,100);
+      };
+      fill();
     }
     this.playing = true;
-    this.startedAt = now;
-    this.offsetMs = fromMs;
     this.tick();
     return notes.length;
   }
 
-  async playMedia(notes) {
-    const blob = pianoWave(notes,this.volume);
+  async playMedia(notes,seconds=null,loop=false) {
+    const blob = pianoWave(notes,this.volume,seconds);
     this.mediaURL = URL.createObjectURL(blob);
     const audio = this.media = new Audio(this.mediaURL);
+    audio.loop = loop;
     audio.onended = () => {
       if (this.media === audio) { this.stop(); this.onEnd?.(); }
     };
@@ -252,14 +287,18 @@ export class Playback {
 
   tick() {
     if (!this.playing) return;
-    const ms = this.offsetMs + (this.media ? this.media.currentTime : this.ctx.currentTime - this.startedAt) * 1000;
+    const elapsed = Math.max(0,this.media ? this.media.currentTime : this.ctx.currentTime-this.startedAt);
+    const ms = this.offsetMs+(this.loop ? elapsed%this.period : elapsed)*this.speed*1000;
     if (this.onTick) this.onTick(Math.max(0, ms));
-    if (ms > this.durationMs + 400) { this.stop(); if (this.onEnd) this.onEnd(); return; }
+    if (!this.loop && ms > this.durationMs + 400) { this.stop(); if (this.onEnd) this.onEnd(); return; }
     this.raf = requestAnimationFrame(() => this.tick());
   }
 
   stop(silent = false) {
     this.serial++;
+    clearTimeout(this.scheduleTimer);
+    this.loop=false;
+    this.soundingIds=null;
     if (this.media) {
       this.media.onended = null;
       this.media.pause();

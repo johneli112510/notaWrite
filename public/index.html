@@ -29,6 +29,10 @@
       <svg viewBox="0 0 16 16" class="ico"><path d="M4 2.5v11l9-5.5z"/></svg>
       <span class="btn__label">Play</span>
     </button>
+    <button class="btn" id="practice" aria-label="Practice" title="Practice a passage">
+      <svg class="ico" viewBox="0 0 20 20" fill="none"><path d="M3 10V8q0-4 4-4h9m-3-3 3 3-3 3M17 10v2q0 4-4 4H4m3 3-3-3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/></svg>
+      <span class="btn__label">Practice</span>
+    </button>
     <label class="field field--tempo">
       <span class="field__label">♩=</span>
       <input id="tempo" type="number" min="30" max="240" value="96" aria-label="Tempo in beats per minute">
@@ -61,6 +65,30 @@
 </div>
   <div class="scoretools"><button class="btn" id="location" title="Jump to a bar or change staff"></button><button class="btn" data-action="add-bar">＋ Bar</button><button class="btn" data-action="export-musicxml" id="export">Export XML</button></div>
 </div>
+<section id="practicebar" hidden>
+  <button id="reconfigure" aria-label="Edit practice settings">Practice</button>
+  <strong id="where"></strong><progress id="passprogress" max="1" value="0"></progress>
+  <span id="mixsummary"></span><button id="endpractice">■ Stop</button>
+</section>
+<dialog class="studio" id="rehearsal" aria-labelledby="practicetitle">
+ <form id="passage">
+  <small>REHEARSAL</small>
+  <h2 id="practicetitle">Practice a passage</h2>
+  <div class="rangetools"><button type="button" id="fourbars">Up to 4 bars from here</button><button type="button" id="allbars">Whole score</button></div>
+  <div class="counts">
+   <label>First bar<input id="firstbar" type="number" min="1" required></label>
+   <label>Last bar<input id="lastbar" type="number" min="1" required></label>
+   <label>Speed<select id="rate"><option value=".5">50%</option><option value=".75">75%</option><option value=".85">85%</option><option value="1" selected>100%</option><option value="1.2">120%</option><option value="1.5">150%</option></select></label>
+  </div>
+  <div class="rangetools"><label class="check"><input type="checkbox" id="cycle" checked> Repeat passage</label><span id="speedinfo"></span></div>
+  <div class="rangetools mixheader"><b>Staff mixer</b><button type="button" id="focuspart">Focus my staff</button><button type="button" id="allparts">Reset</button></div>
+  <div id="partlevels"></div>
+  <div class="practicefoot">
+   <output class="problem" role="alert"></output>
+   <div class="dialogbuttons"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn--primary" type="submit" id="startpractice">▶ Start practice</button></div>
+  </div>
+ </form>
+</dialog>
 <dialog class="studio" id="navigate">
  <form id="jumpto"><small>SCORE NAVIGATION</small><h2>Go to a bar</h2>
  <label>Staff<select id="jumpstaff"></select></label>
@@ -82,6 +110,7 @@
 <dialog class="studio" id="drafts">
  <small>ON THIS DEVICE</small><h2>Scores</h2>
  <div class="dialogbuttons"><button class="btn" data-action="import" data-close>Import MusicXML</button><button class="btn btn--primary" data-action="new" data-close>＋ New score</button></div>
+ <button class="btn" id="example">Try Evening Light · SATB practice score</button>
  <output class="problem"></output><label>Find a score<input type="search" id="findscore" placeholder="Search by title"></label><p id="nomatches" hidden>No matching scores</p><div id="scorelist"></div>
  <div class="dialogbuttons"><button class="btn" data-close>Close</button></div>
 </dialog>

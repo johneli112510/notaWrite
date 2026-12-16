@@ -1,19 +1,23 @@
 // A direct HTML audio path for devices where the Web Audio output is silent.
 // Render synchronously so play() still runs inside the activating tap.
-export function pianoWave(events, volume) {
+export function pianoWave(events, volume, rangeSeconds=null) {
   const rate = 22050;
-  const seconds = events.reduce((end,e) => Math.max(end,e.at+e.length),0) + .32;
+  const seconds = rangeSeconds ?? events.reduce((end,e) => Math.max(end,e.at+e.length),0) + .32;
   if (seconds > 301) throw new Error('Use Live instruments for scores over five minutes.');
   const samples = new Float32Array(Math.ceil(seconds*rate));
-  for (const {midi,at,length} of events) {
+  for (const {midi,at,length,level=1} of events) {
     const step = 2*Math.PI*440*2**((midi-69)/12)/rate;
     const start = Math.round(at*rate);
     const size = Math.floor((length+.3)*rate);
-    for (let i=0; i<size; i++) {
+    for (let i=0; i<size && start+i<samples.length; i++) {
       const t=i/rate, p=i*step;
       const envelope = Math.min(1,t*180)*(.36+.64*Math.exp(-4*t))*Math.exp(-19*Math.max(0,t-length));
-      samples[start+i] += envelope*(Math.sin(p)+.24*Math.sin(2*p)+.09*Math.sin(3*p));
+      samples[start+i] += level*envelope*(Math.sin(p)+.24*Math.sin(2*p)+.09*Math.sin(3*p));
     }
+  }
+  // Fade the last few milliseconds to avoid a click at the loop boundary.
+  if(rangeSeconds!=null) {
+    for(let i=0;i<Math.min(160,samples.length);i++) samples[samples.length-1-i]*=i/160;
   }
   const bytes = new ArrayBuffer(44+samples.length*2), view = new DataView(bytes);
   const tag = (i,str) => [...str].forEach((ch,k)=>view.setUint8(i+k,ch.charCodeAt(0)));

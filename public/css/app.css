@@ -807,3 +807,50 @@ body:has(#pianobutton[aria-expanded=true]) #tapmode {background:transparent;box-
  #ivories {height:64px}.keytools{margin-bottom:3px}
  .sheet{padding-block:5px}.workstrip{padding-block:2px}
 }
+
+/* Passage practice */
+#practice {color:#06685f;background:#e6f6f2;border-color:#c0e6df}
+#practice:hover {background:#d4efe9}
+#rehearsal {width:min(520px,95vw);padding-bottom:0}
+#rehearsal h2 {margin-bottom:12px}
+#rehearsal .counts {margin-block:10px}
+#rehearsal .check {margin:4px 0}
+#rehearsal :is(select,input[type=number]) {width:100%;height:44px;padding:6px}
+.rangetools,.mixrow,#practicebar:not([hidden]) {display:flex;align-items:center;gap:8px}
+.rangetools {flex-wrap:wrap;justify-content:space-between}
+.rangetools button,.mixrow button,#practicebar button {font:600 13px system-ui;border:0;cursor:pointer;color:#05685f;background:#e5f5f1;min-height:36px;padding:6px 11px;border-radius:9px}
+.rangetools button:hover,.mixrow button:hover {background:#d3eee8}
+#speedinfo {font-size:12px;color:var(--text-dim)}
+.mixheader {border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.mixheader b {margin-right:auto}
+#focuspart {max-width:49%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#partlevels {margin-top:10px}
+.mixrow {padding:7px 0;border-bottom:1px solid #e7edf0}
+.mixrow span {flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;font-weight:600}
+.mixrow.quiet span {color:#8493a0}
+#rehearsal .mixrow input[type=range] {width:28%;margin:0;padding:0;cursor:pointer;height:34px;border:0}
+.mixrow output {min-width:40px;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.mixrow button {color:#334b60;background:#edf2f6;min-width:52px}
+.mixrow button[aria-pressed=true] {background:#08726b;color:white}
+.mixrow button:last-child[aria-pressed=true] {background:#a93e25}
+.practicefoot {position:sticky;bottom:0;padding:8px 0 18px;background:white}
+.practicefoot .dialogbuttons {margin-top:6px}
+#practicebar:not([hidden]) {background:#163247;color:white;padding:5px 18px;gap:16px;font-size:13px;flex:none}
+#practicebar button {color:#cbfff3;background:#285062}
+#practicebar #endpractice {background:#fff;color:#8f3c24}
+#passprogress {flex:1;min-width:25px;height:8px;accent-color:#75e2c8}
+#where {min-width:50px;white-space:nowrap}
+#mixsummary {max-width:30%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+@media(max-width:580px){
+ #practicebar:not([hidden]) {gap:6px;padding-inline:6px}
+ #practicebar button {padding-inline:6px}
+ #mixsummary {display:none}
+ #rehearsal .counts {gap:6px}
+ #rehearsal {padding-inline:14px}
+ .mixrow {gap:4px}
+ .mixrow button {min-width:42px;padding-inline:6px}
+ #rehearsal .mixrow input[type=range] {width:21%}
+ .bar--top .btn {min-width:29px;padding-inline:4px}
+}
+@media(max-width:360px){.bar--top .btn {min-width:25px;padding-inline:3px}}
+#example {width:100%;margin:14px 0 2px;background:#e6f6f2;color:#086b63;white-space:normal;height:auto;padding:10px}

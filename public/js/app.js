@@ -1,3 +1,4 @@
+import { setupPractice, practiceExample } from './ui/practice.js';
 import { setupWorkspace } from './ui/workspace.js';
 import { setupPencil } from './ink/pencil.js';
 // Wiring. Everything that touches the score goes through the editor, which
@@ -10,7 +11,7 @@ import {
 import { TEMPLATES, INSTRUMENT_PRESETS, SOUNDS, templateById } from './model/templates.js';
 import { History } from './model/history.js';
 import { Editor } from './ui/editor.js';
-import { Playback } from './audio/playback.js';
+import { Playback, soundingShift } from './audio/playback.js';
 import { scoreToMusicXML, musicXmlToScore } from './render/musicxml.js';
 import { readMxl, looksCompressed } from './render/mxl.js';
 import { scoreToMei } from './render/mei.js';
@@ -31,7 +32,7 @@ let editor;
 let playback;
 let history;
 let cursorFrames = [];
-let workspace;
+let workspace, practice;
 
 // --- boot -----------------------------------------------------------------
 
@@ -91,6 +92,7 @@ async function boot() {
   window.notaWrite = { ink, editor, history, playback, toast };
   workspace = setupWorkspace(editor, playback, ink, toast, togglePlay);
   workspace.sync();
+  practice = setupPractice(editor,playback,ink,togglePlay,toast);
 }
 
 
@@ -701,10 +703,16 @@ function wireKeyboard() {
 function wirePlayback() {
   $('#play').addEventListener('click', () => togglePlay());
 
+  let previousFrame;
   playback.onTick = (ms) => {
+    practice?.tick(ms);
+    if (ms===null) previousFrame=null;
     if (ms === null) { editor.setPlayingIds([]); return; }
     const frame = frameAt(ms);
-    editor.setPlayingIds(frame ? frame.ids : []);
+    if (frame===previousFrame) return;
+    previousFrame=frame;
+    const ids = frame?.ids || [];
+    editor.setPlayingIds(playback.soundingIds ? ids.filter(id=>playback.soundingIds.has(id)) : ids);
   };
 
   playback.onEnd = () => setPlayButton(false);
@@ -732,14 +740,15 @@ function frameAt(ms) {
   return best;
 }
 
-async function togglePlay(fromMs = 0) {
+async function togglePlay(fromMs = 0, options = {}) {
+  if ($('#play').disabled) return false;
   if (playback.playing) { playback.stop(); setPlayButton(false); return; }
   const timemap = editor.engraver.timemap || [];
   cursorFrames = buildCursorFrames(timemap);
   if (!playback.volume) { toast('Raise the volume in Sound'); return; }
   let scheduled;
   $('#play').disabled = true;
-  try { scheduled = await playback.play(history.score, timemap, {fromMs}); }
+  try { scheduled = await playback.play(history.score, timemap, {fromMs,...options}); }
   catch(err) {
     playback.stop(); setPlayButton(false);
     toast(err.name === 'AbortError' ? 'Stopped' : err.message+' Try Sound → Test sound.',4000);
@@ -748,11 +757,13 @@ async function togglePlay(fromMs = 0) {
   if (!scheduled) {
     // Two very different failures look the same from the outside: an empty
     // score, and an audio engine the system never let start.
+    if (options.mix) { toast('No audible notes in those bars. Check the mixer and range.',3200); return false; }
     const state = playback.audioState;
     toast(playback.engine === 'media' || state.startsWith('running') ? 'Nothing to play yet' : `Audio did not start (${state})`);
     return;
   }
   setPlayButton(true);
+  return true;
 }
 
 function setPlayButton(on) {
@@ -835,6 +846,12 @@ function wireStudio() {
     next.title = $('#newtitle').value.trim() || 'Untitled';
     [next.scoreDef.meterCount,next.scoreDef.meterUnit] = $('#newmeter').value.split('/').map(Number);
     if (switchScore(next)) toast('Created ' + next.title);
+  };
+  $('#example').onclick = () => {
+    if(switchScore(practiceExample())) {
+      editor.setActivePart(history.score.parts[2].id);
+      $('#practice').click();
+    }
   };
   $('#library').onclick = () => {
     const list = $('#scorelist'), problem = $('#drafts .problem');
@@ -921,7 +938,7 @@ function wireStudio() {
     const part = score.parts.find(p=>p.id===insert.partId);
     if (!part) return;
     const notes = insert.element.notes || [insert.element];
-    playback.preview(notes.map(n=>({midi:midiOf(n,keySigAt(score,part,insert.mi))+(part.transpose||0),
+    playback.preview(notes.map(n=>({midi:midiOf(n,keySigAt(score,part,insert.mi))+soundingShift(part,insert.mi),
       sound:part.sound,at:0,length:.34}))).catch(err=>{
         if(err.name!=='AbortError') toast('Try Sound → Test sound');
       });
