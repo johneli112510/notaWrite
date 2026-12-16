@@ -12,6 +12,16 @@ phase 4 and is not here yet, by design — see *What comes next*.
 
 ## What works today
 
+- **Write a phrase, not a symbol.** Draw several notes in one go and they all
+  convert on a single pause, in the order you wrote them. Strokes are grouped
+  into symbols by how close they sit — a head, its stem and its flag belong
+  together; the next note is a staff space away. Each group is read against the
+  score the previous ones already changed, so nothing lands on top of anything
+  else, and you get one message rather than one per note.
+- **Scribble something out to erase it.** Scrub back and forth over a note, or
+  across several, and they go. Scoring the gesture on direction reversals keeps
+  it clear of everything else in the alphabet — no notehead, stem, rest or
+  accidental doubles back that often. A scribble over four notes is one undo.
 - **Pencil writes, finger scrolls.** While the pencil is active the page cannot
   be panned by the pen, so a stroke never gets dragged out from under itself. A
   finger still scrolls the score, and a finger tap still selects.

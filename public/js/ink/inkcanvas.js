@@ -235,20 +235,54 @@ export class InkCanvas {
   finish() {
     if (!this.strokes.length) return;
     const strokes = this.strokes;
-    const result = this.recognizer.read(strokes);
+    const groups = this.recognizer.groupStrokes(strokes);
 
-    // A lone stem is probably half of a note still being written: keep the
-    // ink and wait rather than reporting a failure.
-    if (result && result.kind === 'pending') {
-      this.timer = setTimeout(() => {
-        this.strokes = strokes;
-        this.forceFinish();
-      }, GROUP_PAUSE_MS * 2);
+    // One symbol: the old path, including the wait for a note still being
+    // drawn. A lone stem is usually half a note, not a failure.
+    if (groups.length <= 1) {
+      const result = this.recognizer.read(groups[0] || strokes);
+      if (result && result.kind === 'pending') {
+        this.timer = setTimeout(() => {
+          this.strokes = strokes;
+          this.forceFinish();
+        }, GROUP_PAUSE_MS * 2);
+        return;
+      }
+      this.discard();
+      this.apply(result, groups[0] || strokes);
       return;
     }
 
+    // A phrase. Each group is read against the score the groups before it have
+    // already changed, so the notes land in the order they were written rather
+    // than all claiming the same slot. Per-symbol feedback is collected and
+    // reported once, because eight toasts for eight notes is not feedback.
     this.discard();
-    this.apply(result, strokes);
+    const say = this.onResult;
+    const log = [];
+    this.onResult = (entry) => log.push(entry);
+
+    try {
+      for (const group of groups) {
+        const result = this.recognizer.read(group);
+        // A stem that lost its head to the grouping is not worth waiting for
+        // in the middle of a phrase; it is reported with the rest.
+        this.apply(result && result.kind === 'pending'
+          ? { kind: 'miss', reason: 'incomplete note' }
+          : result, group);
+      }
+    } finally {
+      this.onResult = say;
+    }
+
+    const placed = log.filter((e) => e.ok).length;
+    const failed = log.length - placed;
+    this.onResult({
+      ok: placed > 0,
+      message: failed
+        ? `${placed} of ${log.length} read · ${failed} not recognised`
+        : `${placed} symbols`,
+    });
   }
 
   forceFinish() {
@@ -338,6 +372,17 @@ export class InkCanvas {
         editor.render();
         this.remember(strokes, 'tie', result.targetId);
         this.onResult({ ok: true, message: 'Tied', confidence: result.confidence });
+        break;
+      }
+
+      case 'erase': {
+        // Scribbling something out removes it, as one undo step however many
+        // notes the scribble crossed.
+        const removed = editor.deleteElements(result.ids);
+        this.onResult({
+          ok: removed > 0,
+          message: removed === 1 ? 'Erased' : `Erased ${removed}`,
+        });
         break;
       }
 

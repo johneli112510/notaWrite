@@ -627,6 +627,33 @@ export class Editor {
     });
   }
 
+  /// Remove several elements as one undo step. Used by the scribble gesture,
+  /// which can cross a whole bar. Removals are emitted highest-index-first so
+  /// that each one is still valid when the one before it has applied.
+  deleteElements(ids) {
+    const found = [];
+    for (const id of new Set(ids)) {
+      const hit = findElement(this.score, id);
+      if (hit) found.push(hit);
+    }
+    if (!found.length) return 0;
+
+    found.sort((a, b) => (
+      a.part.id !== b.part.id ? (a.part.id < b.part.id ? -1 : 1)
+        : b.mi - a.mi || b.vi - a.vi || b.ei - a.ei
+    ));
+
+    this.history.transact(() => {
+      for (const { part, mi, vi, ei } of found) {
+        this.history.do({ type: 'removeElement', partId: part.id, mi, vi, index: ei });
+      }
+    });
+
+    if (found.some((h) => h.element.id === this.selection)) this.selection = null;
+    this.render();
+    return found.length;
+  }
+
   deleteSelection() {
     if (!this.selection) return;
     const hit = findElement(this.score, this.selection);

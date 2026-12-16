@@ -45,6 +45,47 @@ export function staffUnder(container, clientX, clientY) {
 
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 
+/// A scribble is a stroke that doubles back on itself several times inside a
+/// shallow band - the universal "take that away" gesture. Scoring it on
+/// reversals rather than on shape keeps it clear of anything in the alphabet:
+/// no notehead, stem, rest or accidental changes direction this often.
+function isScribble(local) {
+  const points = local[0];
+  if (!points || points.length < 8) return false;
+
+  let reversals = 0;
+  let direction = 0;
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i].x - points[i - 1].x;
+    if (Math.abs(dx) < 0.6) continue;
+    const next = dx > 0 ? 1 : -1;
+    if (direction && next !== direction) reversals++;
+    direction = next;
+  }
+
+  const b = boundsOf(local);
+  const width = b.maxX - b.minX;
+  const height = b.maxY - b.minY;
+  return reversals >= 4 && width > 0 && width >= height * 0.7;
+}
+
+/// Every note, rest and chord the scribble passed over. Done against what is
+/// actually drawn, so it matches what the user saw themselves cross out.
+function elementsUnder(container, strokes) {
+  const b = boundsOf(strokes);
+  const hits = [];
+  container.querySelectorAll('g.note, g.rest, g.chord').forEach((node) => {
+    if (!node.dataset.id) return;
+    // A note inside a chord would delete twice over; the chord is the element.
+    if (node.classList.contains('note') && node.closest('g.chord')) return;
+    const r = node.getBoundingClientRect();
+    const overlaps = r.right >= b.minX && r.left <= b.maxX
+      && r.bottom >= b.minY && r.top <= b.maxY;
+    if (overlaps) hits.push(node.dataset.id);
+  });
+  return hits;
+}
+
 /// Strokes arrive in page coordinates; the staff thinks in its own.
 function toStaff(staffEl, strokes) {
   return strokes
@@ -190,6 +231,61 @@ export class Recognizer {
 
   /// Reads one group of strokes and returns an intent describing the edit,
   /// or null when nothing could be made of it.
+  /// Split a set of strokes into the symbols they make up, so a whole phrase
+  /// can be written in one go and converted on a single pause. Strokes are
+  /// grouped by how close they are: a notehead, its stem and its flag sit side
+  /// by side and share vertical space, while two notes are a staff space or
+  /// more apart.
+  ///
+  /// Groups come back left to right, which matters: each one is read against
+  /// the score as the ones before it left it, so the notes land in order.
+  groupStrokes(strokes) {
+    const container = this.editor.container;
+
+    // One staff space, in the same screen pixels the strokes were captured in.
+    // Every staff on the page is drawn at the same scale, so any of them will
+    // do - and taking it from the geometry rather than from a bounding box
+    // keeps the staff's own invisible tap targets out of the measurement.
+    let gap = Infinity;
+    const anyStaff = container.querySelector('g.staff');
+    if (anyStaff) {
+      const geo = staffGeometry(anyStaff);
+      const ctm = anyStaff.getScreenCTM && anyStaff.getScreenCTM();
+      if (geo && geo.gap && ctm) gap = geo.gap * (Math.abs(ctm.a) || 1);
+    }
+    if (!isFinite(gap) || gap <= 0) return [strokes];
+
+    const items = strokes
+      .map((stroke) => ({ stroke, b: boundsOf([stroke]) }))
+      .sort((a, b) => a.b.minX - b.b.minX);
+
+    // Strokes belong to the same symbol when they are side by side AND share
+    // vertical space. Grouping on x alone would merge a note on one staff with
+    // a note directly below it on another; grouping by which staff element
+    // each stroke lands on splits a note from its own stem when the stem
+    // crosses into the next bar's staff, which happens whenever something is
+    // written near a barline.
+    const groups = [];
+    let run = null;
+    for (const { stroke, b } of items) {
+      const nearInX = run && b.minX <= run.maxX + gap;
+      const nearInY = run && b.minY <= run.maxY + gap && b.maxY >= run.minY - gap;
+      if (nearInX && nearInY) {
+        run.strokes.push(stroke);
+        run.maxX = Math.max(run.maxX, b.maxX);
+        run.minY = Math.min(run.minY, b.minY);
+        run.maxY = Math.max(run.maxY, b.maxY);
+      } else {
+        if (run) groups.push(run);
+        run = { strokes: [stroke], minX: b.minX, maxX: b.maxX, minY: b.minY, maxY: b.maxY };
+      }
+    }
+    if (run) groups.push(run);
+
+    groups.sort((a, b) => a.minX - b.minX);
+    return groups.map((g) => g.strokes);
+  }
+
   read(strokes) {
     if (!isLoaded() || !strokes.length) return null;
 
@@ -213,6 +309,13 @@ export class Recognizer {
     const { part, mi } = found;
     const vi = Math.min(editor.activeVoice, part.measures[mi].voices.length - 1);
     const voice = part.measures[mi].voices[vi];
+
+    // --- scribble out to delete ------------------------------------------
+    if (strokes.length === 1 && isScribble(local)) {
+      const ids = elementsUnder(container, strokes);
+      if (ids.length) return { kind: 'erase', ids };
+      return { kind: 'miss', reason: 'nothing to erase there' };
+    }
 
     const read = readGroup(local, geo);
     const lb = boundsOf(local);

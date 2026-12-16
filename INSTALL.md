@@ -318,6 +318,10 @@ Open the app and run through this. It takes a minute.
       bracketed for the voices and braced for the piano.
 - [ ] The pencil button turns blue, and drawing a notehead with a stem on a
       staff produces a note at that pitch after a short pause.
+- [ ] Draw **four notes in a row without pausing**. After one pause all four
+      appear, in order, and the message reads `4 symbols`.
+- [ ] **Scribble back and forth** over a note. It is erased, and one undo
+      brings it back.
 - [ ] **Lyrics** → tap a note, type `Glo`, press `-`, type `ri`, press `-`, type
       `a`, press space. The three syllables appear under the notes joined by
       hyphens, and the cursor has moved on.

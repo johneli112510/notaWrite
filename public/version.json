@@ -1,5 +1,5 @@
 {
   "version": "0.2.0",
-  "build": 3,
-  "notes": "Native audio session fixes; audio state shown in Score settings."
+  "build": 4,
+  "notes": "Write a whole phrase in one go; scribble out to erase."
 }
