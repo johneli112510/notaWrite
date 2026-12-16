@@ -6,7 +6,7 @@
 // the network is gone - otherwise a redeploy would leave people on a stale app
 // until someone remembered to bump a version string by hand.
 
-const VERSION = 'notawrite-v3';
+const VERSION = 'notawrite-v4';
 const APP_CACHE = `${VERSION}-app`;
 const BIG_CACHE = `${VERSION}-static`;
 
@@ -17,6 +17,8 @@ const SHELL = [
   './js/model/templates.js',
   './js/render/mei.js', './js/render/engraver.js', './js/render/musicxml.js',
   './js/ui/editor.js', './js/audio/playback.js',
+  './js/ink/features.js', './js/ink/classify.js', './js/ink/recognize.js',
+  './js/ink/inkcanvas.js', './js/ink/model.json',
 ];
 
 // Big and version-pinned: fetch once, then always from cache.

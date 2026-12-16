@@ -8,6 +8,7 @@ import { Editor } from './ui/editor.js';
 import { Playback } from './audio/playback.js';
 import { scoreToMusicXML, musicXmlToScore } from './render/musicxml.js';
 import { scoreToMei } from './render/mei.js';
+import { InkCanvas } from './ink/inkcanvas.js';
 
 const DURATIONS = [1, 2, 4, 8, 16, 32];
 const STORE_KEY = 'notawrite.score.v1';
@@ -24,6 +25,7 @@ const sheet = $('#sheet');
 let editor;
 let playback;
 let history;
+let ink;
 let cursorFrames = [];
 
 // --- boot -----------------------------------------------------------------
@@ -57,6 +59,61 @@ async function boot() {
 
   syncChrome();
   registerServiceWorker();
+  setupInk();
+}
+
+// --- pencil ---------------------------------------------------------------
+
+async function setupInk() {
+  ink = new InkCanvas({
+    container: sheet,
+    editor,
+    onResult: (result) => {
+      if (result.ok) {
+        const sure = result.confidence !== undefined && result.confidence < 0.72;
+        toast(sure ? `${result.message} — unsure, ⌘Z to undo` : result.message,
+          sure ? 2600 : 1500);
+      } else {
+        toast(result.message, 2200);
+      }
+    },
+  });
+
+  // Re-measure the overlay whenever the score is laid out again.
+  const originalRender = editor.render.bind(editor);
+  editor.render = (...args) => {
+    const out = originalRender(...args);
+    if (ink) requestAnimationFrame(() => ink.resize());
+    return out;
+  };
+
+  $('#pencil').addEventListener('click', () => togglePencil());
+  $('#finger-draws').addEventListener('change', (e) => ink.setFingerDraws(e.target.checked));
+
+  try {
+    await ink.load();
+  } catch (err) {
+    $('#pencil').disabled = true;
+    $('#pencil').title = 'Handwriting model could not load';
+  }
+  editor.setInk(ink);
+  ink.resize();
+
+  // A handle for poking at the app from a console. There is no desktop Xcode
+  // or devtools on an iPad, so this is often the only way to see inside.
+  window.notaWrite = { editor, history, ink, playback, toast };
+}
+
+function togglePencil(force) {
+  if (!ink) return;
+  const on = force === undefined ? !ink.enabled : force;
+  ink.setEnabled(on);
+  $('#pencil').classList.toggle('is-on', on);
+  $('#pencil').setAttribute('aria-pressed', String(on));
+  sheet.classList.toggle('is-inking', on);
+  $('#hint').textContent = on
+    ? 'Draw a note with the pencil — pause and it becomes notation'
+    : 'Tap a staff line to place a note';
 }
 
 // --- palette --------------------------------------------------------------
@@ -320,6 +377,17 @@ async function runAction(action) {
       break;
     }
 
+    case 'export-ink': {
+      const log = InkCanvas.corrections();
+      if (!log.length) {
+        toast('No corrections logged yet — they build up as you fix misreadings', 3000);
+        break;
+      }
+      download(`${safeName(score.title)}-handwriting.json`, JSON.stringify(log, null, 1), 'application/json');
+      toast(`Exported ${log.length} correction${log.length === 1 ? '' : 's'}`);
+      break;
+    }
+
     case 'save-cloud': await saveCloud(); break;
     case 'open-cloud': await openCloud(); break;
     default: break;
@@ -376,6 +444,7 @@ function wireKeyboard() {
       case '.': editor.toggleDot(); e.preventDefault(); break;
       case 't': case 'T': editor.toggleTie(); e.preventDefault(); break;
       case 'r': case 'R': editor.setRestMode(!editor.armed.rest); e.preventDefault(); break;
+      case 'p': case 'P': togglePencil(); e.preventDefault(); break;
       case 's': case 'S': editor.setAccidental('s'); e.preventDefault(); break;
       case 'f': case 'F': editor.setAccidental('f'); e.preventDefault(); break;
       case 'n': case 'N': editor.setAccidental('n'); e.preventDefault(); break;

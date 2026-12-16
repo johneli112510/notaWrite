@@ -12,6 +12,10 @@ phase 4 and is not here yet, by design — see *What comes next*.
 
 ## What works today
 
+- **Pencil entry.** Draw a notehead and a stem; pause, and it becomes notation
+  on the right staff at the right pitch. A filled head gives a crotchet, a
+  hollow one a minim, flags shorten it further. Accidentals, dots, rests, ties
+  and barlines are recognised too. Finger taps still select; the pencil writes.
 - **Multi-staff scores.** Nine templates, from a single staff to a twelve-staff
   orchestra, including SATB with braced piano accompaniment. Staves are
   bracketed by family and braced where one player reads two staves.
@@ -92,6 +96,12 @@ public/
       templates.js       starting scores and instrument presets
       ops.js             every mutation, with its own inverse
       history.js         undo and redo over the op log
+    ink/
+      features.js        strokes to 34 numbers - shared by training and runtime
+      classify.js        the trained network, 27 KB, 0.05 ms per symbol
+      recognize.js       staff context, pitch, beat constraints
+      inkcanvas.js       the pencil layer
+      model.json         trained weights
     render/
       mei.js             model to MEI, for Verovio
       musicxml.js        MusicXML in and out
@@ -102,6 +112,7 @@ public/
 ios/                     native iPad shell - loads the live site, XcodeGen
 \.github/workflows/       iOS build - compiles the shell, produces the IPA
 schema.sql               D1: an index of scores. The notation lives in R2.
+tools/                   synthetic stroke generator and the training script
 setup.sh                 optional: turns on cloud save
 INSTALL.md               install, deploy, iPad, troubleshooting
 ```
@@ -120,7 +131,7 @@ understand notation. That is what keeps deployment to one command.
 | ~~1~~ | ~~Editable score~~ | ~~done~~ |
 | ~~2~~ | ~~Playback~~ | placeholder synth; swap in sampled instruments |
 | 3 | Sync and offline | an edit survives a reload on a second device |
-| 4 | Handwriting | 80% symbol accuracy on your own hand |
+| ~~4~~ | ~~Handwriting~~ | first pass done - 96% on held-out synthetic strokes |
 | 5 | Import and export | OMR server wired to PDF import |
 | 6 | Score craft | ~~multi-staff~~ done; parts extraction, multi-voice, page layout |
 

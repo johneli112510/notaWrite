@@ -426,3 +426,32 @@ body {
   .stave { grid-template-columns: 1fr 1fr; }
   .stave__tools { grid-column: 1 / -1; justify-content: flex-end; }
 }
+
+/* --- pencil layer -------------------------------------------------------- */
+
+.sheet { position: relative; }
+.sheet__pages { position: relative; z-index: 1; }
+
+.ink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  touch-action: pan-y;
+  z-index: 3;
+}
+.ink.is-on { pointer-events: auto; cursor: crosshair; }
+
+/* While the pencil is active the staff itself is not a tap target. */
+.sheet.is-inking g.staff { cursor: default; }
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.toggle input { width: 16px; height: 16px; accent-color: var(--accent); }

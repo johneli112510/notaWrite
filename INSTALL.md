@@ -284,6 +284,8 @@ Open the app and run through this. It takes a minute.
 - [ ] **Score settings** lists the staves, and **Add staff** adds one.
 - [ ] **New from template** → *SATB with accompaniment* gives six staves,
       bracketed for the voices and braced for the piano.
+- [ ] The pencil button turns blue, and drawing a notehead with a stem on a
+      staff produces a note at that pitch after a short pause.
 - [ ] Reloading the page brings the score back.
 - [ ] Turning off Wi-Fi and reloading still opens the app.
 

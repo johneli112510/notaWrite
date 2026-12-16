@@ -106,6 +106,9 @@
     <button class="btn" data-action="add-bar">Add bar</button>
     <button class="btn" data-action="remove-bar">Remove last bar</button>
     <span class="panel__sep"></span>
+    <label class="toggle"><input type="checkbox" id="finger-draws"> Finger draws too</label>
+    <button class="btn" data-action="export-ink">Export handwriting corrections</button>
+    <span class="panel__sep"></span>
     <button class="btn" data-action="import">Import MusicXML</button>
     <button class="btn" data-action="export-musicxml">Export MusicXML</button>
     <button class="btn" data-action="export-mei">Export MEI</button>
@@ -136,6 +139,12 @@
     <button class="pad pad--glyph" data-accid="s" title="Sharp (S)">♯</button>
     <button class="pad pad--glyph" data-accid="f" title="Flat (F)">♭</button>
     <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
+  </div>
+
+  <div class="pal" role="group" aria-label="Pencil">
+    <button class="pad" id="pencil" title="Pencil — draw notes (P)" aria-pressed="false">
+      <svg viewBox="0 0 24 24" class="pad__svg"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+    </button>
   </div>
 
   <div class="pal" role="group" aria-label="Rest and delete">
