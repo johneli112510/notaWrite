@@ -47,48 +47,45 @@
 </header>
 
 <aside id="panel" class="panel" hidden>
-  <div class="panel__grid">
-    <label class="field">
-      <span class="field__label">Key</span>
-      <select id="keysig">
-        <option value="-7">C♭ major / A♭ minor</option>
-        <option value="-6">G♭ major / E♭ minor</option>
-        <option value="-5">D♭ major / B♭ minor</option>
-        <option value="-4">A♭ major / F minor</option>
-        <option value="-3">E♭ major / C minor</option>
-        <option value="-2">B♭ major / G minor</option>
-        <option value="-1">F major / D minor</option>
-        <option value="0" selected>C major / A minor</option>
-        <option value="1">G major / E minor</option>
-        <option value="2">D major / B minor</option>
-        <option value="3">A major / F♯ minor</option>
-        <option value="4">E major / C♯ minor</option>
-        <option value="5">B major / G♯ minor</option>
-        <option value="6">F♯ major / D♯ minor</option>
-        <option value="7">C♯ major / A♯ minor</option>
-      </select>
-    </label>
+  <section class="bar-inspector">
+    <div class="staves__head">
+      <h2 class="staves__title">Bar <span id="bar-number">1</span></h2>
+      <div class="staves__add">
+        <button class="btn btn--icon" data-action="bar-prev" aria-label="Previous bar">‹</button>
+        <button class="btn btn--icon" data-action="bar-next" aria-label="Next bar">›</button>
+        <button class="btn" data-action="insert-bar-here">Insert bar</button>
+        <button class="btn" data-action="remove-bar-here">Remove bar</button>
+      </div>
+    </div>
 
-    <label class="field">
-      <span class="field__label">Time</span>
-      <select id="meter">
-        <option value="4/4" selected>4/4</option>
-        <option value="3/4">3/4</option>
-        <option value="2/4">2/4</option>
-        <option value="6/8">6/8</option>
-        <option value="9/8">9/8</option>
-        <option value="12/8">12/8</option>
-        <option value="2/2">2/2</option>
-        <option value="5/4">5/4</option>
-        <option value="7/8">7/8</option>
-      </select>
-    </label>
+    <div class="panel__grid">
+      <label class="field">
+        <span class="field__label">Time</span>
+        <select id="bar-meter"></select>
+      </label>
+      <label class="field">
+        <span class="field__label">Key</span>
+        <select id="bar-key"></select>
+      </label>
+      <label class="field">
+        <span class="field__label">Tempo</span>
+        <span class="field__pair">
+          <input id="bar-tempo" type="number" min="20" max="300" placeholder="—" aria-label="Beats per minute">
+          <input id="bar-tempo-text" type="text" placeholder="Allegro" aria-label="Tempo text" spellcheck="false">
+        </span>
+      </label>
+      <label class="field">
+        <span class="field__label">Clef</span>
+        <select id="bar-clef"></select>
+      </label>
+      <label class="field">
+        <span class="field__label">Composer</span>
+        <input id="composer" type="text" placeholder="optional" spellcheck="false">
+      </label>
+    </div>
 
-    <label class="field">
-      <span class="field__label">Composer</span>
-      <input id="composer" type="text" placeholder="optional" spellcheck="false">
-    </label>
-  </div>
+    <p class="staves__hint">Each change holds from this bar until the next one. Tap a time signature, key or clef in the score to jump here. Clef applies to the highlighted staff only.</p>
+  </section>
 
   <section class="staves">
     <div class="staves__head">

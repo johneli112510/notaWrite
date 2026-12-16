@@ -176,6 +176,22 @@ export class Editor {
   onPointerDown(event) {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
 
+    // A signature, clef or tempo mark opens the bar inspector rather than
+    // writing anything - the same gesture other editors use.
+    const marking = event.target.closest('g.meterSig, g.keySig, g.clef, g.tempo');
+    if (marking) {
+      const staffEl = marking.closest('g.staff');
+      const staffId = staffEl ? (staffEl.dataset.id || '').replace(/-s\d+$/, '') : '';
+      const found = staffId ? findMeasure(this.score, staffId) : null;
+      if (found) {
+        this.activePartId = found.part.id;
+        this.setFocusBar(found.mi);
+        this.onInspect(found.mi);
+        event.preventDefault();
+        return;
+      }
+    }
+
     const hit = event.target.closest('g.note, g.rest, g.chord');
     if (hit && hit.dataset.id) {
       // Clicking an existing element selects it; it does not add anything.
@@ -229,6 +245,9 @@ export class Editor {
 
   /// Overridden by the app so it can say when a note moved to the next bar.
   onPlacement() {}
+
+  /// Overridden by the app to open the panel on the bar that was tapped.
+  onInspect() {}
 
   // Where in the voice the click lands, judged against what is already drawn.
   insertIndexForX(staffEl, voice, x) {
@@ -466,6 +485,8 @@ export class Editor {
     this.render();
   }
 
+  // --- score-wide settings, i.e. bar 1 ------------------------------------
+
   setMeter(count, unit) {
     this.history.do({ type: 'patchScoreDef', patch: { meterCount: count, meterUnit: unit } });
     this.render();
@@ -478,6 +499,78 @@ export class Editor {
 
   setTempo(bpm) {
     this.history.do({ type: 'patchScoreDef', patch: { tempo: bpm } });
+    this.render();
+  }
+
+  // --- changes at a bar ----------------------------------------------------
+  // Each of these holds from that bar until the next change of its kind, the
+  // way every notation program works. Setting one at bar 1 changes the score
+  // default instead, so the opening signature stays in one place.
+
+  /// The bar the inspector is pointed at: wherever the selection is, else 0.
+  get focusBar() {
+    if (this.selection) {
+      const hit = findElement(this.score, this.selection);
+      if (hit) return hit.mi;
+    }
+    return this.focusedBar || 0;
+  }
+
+  setFocusBar(mi) {
+    this.focusedBar = Math.max(0, Math.min(mi, this.score.parts[0].measures.length - 1));
+    this.onStateChange(this);
+  }
+
+  setMeterAt(mi, count, unit) {
+    if (mi === 0) return this.setMeter(count, unit);
+    this.history.do({ type: 'patchMeasure', mi, patch: { meter: { count, unit } } });
+    this.render();
+    return undefined;
+  }
+
+  clearMeterAt(mi) {
+    if (mi === 0) return;
+    this.history.do({ type: 'patchMeasure', mi, patch: { meter: null } });
+    this.render();
+  }
+
+  setKeySigAt(mi, fifths) {
+    if (mi === 0) return this.setKeySig(fifths);
+    this.history.do({ type: 'patchMeasure', mi, patch: { keySig: fifths } });
+    this.render();
+    return undefined;
+  }
+
+  clearKeySigAt(mi) {
+    if (mi === 0) return;
+    this.history.do({ type: 'patchMeasure', mi, patch: { keySig: null } });
+    this.render();
+  }
+
+  setTempoAt(mi, bpm, text = '') {
+    if (mi === 0) return this.setTempo(bpm);
+    this.history.do({ type: 'patchMeasure', mi, patch: { tempo: { bpm, text } } });
+    this.render();
+    return undefined;
+  }
+
+  clearTempoAt(mi) {
+    if (mi === 0) return;
+    this.history.do({ type: 'patchMeasure', mi, patch: { tempo: null } });
+    this.render();
+  }
+
+  /// A clef change belongs to one staff, unlike the others.
+  setClefAt(partId, mi, clef) {
+    if (mi === 0) return this.setClef(partId, clef);
+    this.history.do({ type: 'patchPartMeasure', partId, mi, patch: { clef } });
+    this.render();
+    return undefined;
+  }
+
+  clearClefAt(partId, mi) {
+    if (mi === 0) return;
+    this.history.do({ type: 'patchPartMeasure', partId, mi, patch: { clef: null } });
     this.render();
   }
 

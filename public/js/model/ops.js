@@ -110,6 +110,23 @@ export const handlers = {
     },
   },
 
+  // Meter, key and tempo change for the whole score at a bar; a clef changes
+  // for one part only, so it gets an op of its own.
+  patchPartMeasure: {
+    apply(score, op) {
+      const m = part(score, op.partId).measures[op.mi];
+      if (m) Object.assign(m, op.patch);
+    },
+    invert(score, op) {
+      const m = part(score, op.partId).measures[op.mi];
+      const before = {};
+      for (const key of Object.keys(op.patch)) {
+        before[key] = JSON.parse(JSON.stringify(m[key] ?? null));
+      }
+      return { type: 'patchPartMeasure', partId: op.partId, mi: op.mi, patch: before };
+    },
+  },
+
   patchScoreDef: {
     apply(score, op) { Object.assign(score.scoreDef, op.patch); },
     invert(score, op) {

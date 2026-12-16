@@ -46,16 +46,26 @@ function elementXml(el) {
   return `<note ${noteXml(el).join(' ')} dur="${el.dur}"${dots}${tie}${artic}/>`;
 }
 
+function clefXml(name) {
+  const clef = CLEFS[name];
+  if (!clef) return '';
+  const dis = clef.dis ? ` dis="${clef.dis}" dis.place="${clef.disPlace || 'below'}"` : '';
+  return `<clef shape="${clef.shape}" line="${clef.line}"${dis}/>`;
+}
+
 function measureXml(score, mi) {
   const staves = score.parts.map((part, pi) => {
     const measure = part.measures[mi];
     if (!measure) return '';
-    const layers = measure.voices.map((voice) => {
+    // A clef change is written at the head of the first voice in this bar.
+    const clefChange = measure.clef ? clefXml(measure.clef) : '';
+    const layers = measure.voices.map((voice, vi) => {
       const body = voice.elements.length
         ? voice.elements.map(elementXml).join('')
         // An empty bar still needs something, or Verovio collapses it.
         : `<mRest xml:id="${esc(voice.id)}-mrest"/>`;
-      return `<layer xml:id="${esc(voice.id)}" n="${voice.n}">${body}</layer>`;
+      return `<layer xml:id="${esc(voice.id)}" n="${voice.n}">`
+        + `${vi === 0 ? clefChange : ''}${body}</layer>`;
     }).join('');
     return `<staff xml:id="${esc(measure.id)}-s${pi + 1}" n="${pi + 1}">${layers}</staff>`;
   }).join('');
@@ -70,7 +80,17 @@ function measureXml(score, mi) {
     if (bits.length) pre = `<scoreDef ${bits.join(' ')}/>`;
   }
 
-  return `${pre}<measure xml:id="${esc(first ? first.id : `m${mi}`)}" n="${mi + 1}">${staves}</measure>`;
+  // A tempo mark is a control event inside the bar, and Verovio's timemap
+  // reads midi.bpm from it, so playback follows the change for free.
+  let tempoXml = '';
+  if (first && first.tempo && first.tempo.bpm) {
+    const text = first.tempo.text || `♩ = ${first.tempo.bpm}`;
+    tempoXml = `<tempo tstamp="1" staff="1" place="above" midi.bpm="${first.tempo.bpm}">`
+      + `${esc(text)}</tempo>`;
+  }
+
+  return `${pre}<measure xml:id="${esc(first ? first.id : `m${mi}`)}" n="${mi + 1}">`
+    + `${staves}${tempoXml}</measure>`;
 }
 
 function staffDefXml(part, index) {

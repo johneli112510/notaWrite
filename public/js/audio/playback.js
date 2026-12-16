@@ -4,7 +4,7 @@
 // The voice here is a short additive patch, not a sampler. Swapping it for the
 // sampled instruments is a change to `voice()` alone - nothing else moves.
 
-import { midiOf } from '../model/score.js';
+import { midiOf, keySigAt } from '../model/score.js';
 
 const A4 = 440;
 export function midiToHz(midi) { return A4 * Math.pow(2, (midi - 69) / 12); }
@@ -122,13 +122,15 @@ export class Playback {
     // right transposition follow it to the sampler.
     const byId = new Map();
     for (const part of score.parts) {
-      for (const measure of part.measures) {
-        for (const voice of measure.voices) {
+      for (let mi = 0; mi < part.measures.length; mi++) {
+        // The key in force at this bar, not the one the score opened with.
+        const keySig = keySigAt(score, part, mi);
+        for (const voice of part.measures[mi].voices) {
           for (const el of voice.elements) {
-            byId.set(el.id, { el, part });
+            byId.set(el.id, { el, part, keySig });
             // A chord is reported by Verovio one notehead at a time.
             if (el.kind === 'chord') {
-              for (const n of el.notes) byId.set(n.id, { el: { ...n, kind: 'note' }, part });
+              for (const n of el.notes) byId.set(n.id, { el: { ...n, kind: 'note' }, part, keySig });
             }
           }
         }
@@ -152,7 +154,6 @@ export class Playback {
     this.durationMs = Math.max(lastMs, ...events.map((e) => e.end), 0);
 
     const now = this.ctx.currentTime + 0.08;
-    const keySig = score.scoreDef.keySig || 0;
     let scheduled = 0;
 
     for (const ev of events) {
@@ -160,7 +161,7 @@ export class Playback {
       const hit = byId.get(ev.id);
       if (!hit) continue;
 
-      const { el, part } = hit;
+      const { el, part, keySig } = hit;
       const startSec = now + Math.max(0, ev.start - fromMs) / 1000;
       const durSec = Math.max(0.05, (ev.end - ev.start) / 1000);
       // A transposing instrument is written in one key and sounds in another.

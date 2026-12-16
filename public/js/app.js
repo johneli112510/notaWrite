@@ -1,7 +1,9 @@
 // Wiring. Everything that touches the score goes through the editor, which
 // goes through the history, which goes through the operation log.
 
-import { makeScore, cloneScore, CLEFS, staffRuns } from './model/score.js';
+import {
+  makeScore, cloneScore, CLEFS, staffRuns, meterAt, keySigAt, clefAt,
+} from './model/score.js';
 import { TEMPLATES, INSTRUMENT_PRESETS, SOUNDS, templateById } from './model/templates.js';
 import { History } from './model/history.js';
 import { Editor } from './ui/editor.js';
@@ -54,8 +56,10 @@ async function boot() {
 
   buildDurationPads();
   buildStavePickers();
+  buildBarPickers();
   wireChrome();
   wireStaves();
+  wireBarInspector();
   wireKeyboard();
   wirePlayback();
 
@@ -151,6 +155,125 @@ function buildDurationPads() {
     `<button class="pad" data-dur="${dur}" title="${DURATION_NAMES[dur]} note (${i + 1})"
        aria-label="${DURATION_NAMES[dur]} note">${noteIcon(dur)}</button>`
   )).join('');
+}
+
+// --- bar inspector --------------------------------------------------------
+
+const METERS = ['4/4', '3/4', '2/4', '6/8', '9/8', '12/8', '2/2', '5/4', '7/8', '3/8', '5/8'];
+const KEY_NAMES = {
+  '-7': 'C♭ major / A♭ minor', '-6': 'G♭ major / E♭ minor', '-5': 'D♭ major / B♭ minor',
+  '-4': 'A♭ major / F minor', '-3': 'E♭ major / C minor', '-2': 'B♭ major / G minor',
+  '-1': 'F major / D minor', 0: 'C major / A minor', 1: 'G major / E minor',
+  2: 'D major / B minor', 3: 'A major / F♯ minor', 4: 'E major / C♯ minor',
+  5: 'B major / G♯ minor', 6: 'F♯ major / D♯ minor', 7: 'C♯ major / A♯ minor',
+};
+
+function buildBarPickers() {
+  // "No change" only means anything after bar 1; bar 1 always states the score's
+  // opening signature.
+  const keep = '<option value="">No change here</option>';
+  $('#bar-meter').innerHTML = keep + METERS.map((m) => `<option value="${m}">${m}</option>`).join('');
+  $('#bar-key').innerHTML = keep + Object.entries(KEY_NAMES)
+    .map(([f, name]) => `<option value="${f}">${name}</option>`).join('');
+  $('#bar-clef').innerHTML = keep + Object.entries(CLEFS)
+    .map(([k, c]) => `<option value="${k}">${c.label}</option>`).join('');
+}
+
+function focusedPart() {
+  const score = history.score;
+  return score.parts.find((p) => p.id === editor.activePartId) || score.parts[0];
+}
+
+function syncBarInspector() {
+  const score = history.score;
+  const mi = editor.focusBar;
+  const part = focusedPart();
+  const measure = part.measures[mi];
+  if (!measure) return;
+
+  const first = mi === 0;
+  $('#bar-number').textContent = String(mi + 1);
+
+  const meterSel = $('#bar-meter');
+  const keySel = $('#bar-key');
+  const clefSel = $('#bar-clef');
+
+  // Bar 1 has no "no change" option: it is where the score's own signature lives.
+  for (const sel of [meterSel, keySel, clefSel]) {
+    const blank = sel.querySelector('option[value=""]');
+    if (blank) blank.disabled = first;
+  }
+
+  if (first) {
+    meterSel.value = `${score.scoreDef.meterCount}/${score.scoreDef.meterUnit}`;
+    keySel.value = String(score.scoreDef.keySig);
+    clefSel.value = part.clef;
+  } else {
+    meterSel.value = measure.meter ? `${measure.meter.count}/${measure.meter.unit}` : '';
+    keySel.value = measure.keySig === null || measure.keySig === undefined ? '' : String(measure.keySig);
+    clefSel.value = measure.clef || '';
+  }
+
+  const tempoInput = $('#bar-tempo');
+  const tempoText = $('#bar-tempo-text');
+  if (document.activeElement !== tempoInput) {
+    tempoInput.value = first ? score.scoreDef.tempo : (measure.tempo ? measure.tempo.bpm : '');
+  }
+  if (document.activeElement !== tempoText) {
+    tempoText.value = first ? '' : (measure.tempo && measure.tempo.text) || '';
+  }
+
+  // What is actually sounding here, when this bar sets nothing itself.
+  const inForce = meterAt(score, part, mi);
+  meterSel.title = `In force here: ${inForce.count}/${inForce.unit}, `
+    + `${KEY_NAMES[String(keySigAt(score, part, mi))] || ''}, ${clefAt(part, mi)}`;
+
+  $('[data-action="remove-bar-here"]').disabled = part.measures.length <= 1;
+  $('[data-action="bar-prev"]').disabled = mi === 0;
+  $('[data-action="bar-next"]').disabled = mi >= part.measures.length - 1;
+}
+
+function wireBarInspector() {
+  $('#bar-meter').addEventListener('change', (e) => {
+    const mi = editor.focusBar;
+    if (!e.target.value) { editor.clearMeterAt(mi); return; }
+    const [count, unit] = e.target.value.split('/').map(Number);
+    editor.setMeterAt(mi, count, unit);
+  });
+
+  $('#bar-key').addEventListener('change', (e) => {
+    const mi = editor.focusBar;
+    if (e.target.value === '') editor.clearKeySigAt(mi);
+    else editor.setKeySigAt(mi, Number(e.target.value));
+  });
+
+  $('#bar-clef').addEventListener('change', (e) => {
+    const mi = editor.focusBar;
+    const part = focusedPart();
+    if (!e.target.value) editor.clearClefAt(part.id, mi);
+    else editor.setClefAt(part.id, mi, e.target.value);
+  });
+
+  const applyTempo = () => {
+    const mi = editor.focusBar;
+    const bpm = Number($('#bar-tempo').value);
+    const text = $('#bar-tempo-text').value.trim();
+    if (!bpm) { editor.clearTempoAt(mi); return; }
+    editor.setTempoAt(mi, Math.min(300, Math.max(20, bpm)), text);
+  };
+  $('#bar-tempo').addEventListener('change', applyTempo);
+  $('#bar-tempo-text').addEventListener('change', applyTempo);
+
+  editor.onInspect = () => {
+    const panel = $('#panel');
+    if (panel.hidden) {
+      panel.hidden = false;
+      $('#menu-toggle').setAttribute('aria-expanded', 'true');
+      editor.scheduleRender();
+    }
+    syncBarInspector();
+    $('#bar-meter').focus({ preventScroll: true });
+  };
 }
 
 // --- staves ---------------------------------------------------------------
@@ -290,10 +413,8 @@ function syncChrome() {
   if (document.activeElement !== $('#title')) $('#title').value = score.title;
   if (document.activeElement !== $('#composer')) $('#composer').value = score.composer || '';
   if (document.activeElement !== $('#tempo')) $('#tempo').value = score.scoreDef.tempo;
-  $('#keysig').value = String(score.scoreDef.keySig);
-  $('#meter').value = `${score.scoreDef.meterCount}/${score.scoreDef.meterUnit}`;
-
   renderStaveList();
+  syncBarInspector();
 }
 
 function wireChrome() {
@@ -328,11 +449,6 @@ function wireChrome() {
     e.target.value = bpm;
     editor.setTempo(bpm);
   });
-  $('#keysig').addEventListener('change', (e) => editor.setKeySig(Number(e.target.value)));
-  $('#meter').addEventListener('change', (e) => {
-    const [count, unit] = e.target.value.split('/').map(Number);
-    editor.setMeter(count, unit);
-  });
   $('#panel').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (btn) runAction(btn.dataset.action);
@@ -352,6 +468,30 @@ async function runAction(action) {
   switch (action) {
     case 'add-bar': editor.addMeasure(); toast('Bar added'); break;
     case 'remove-bar': editor.removeLastMeasure(); break;
+
+    case 'bar-prev': editor.setFocusBar(editor.focusBar - 1); syncBarInspector(); break;
+    case 'bar-next': editor.setFocusBar(editor.focusBar + 1); syncBarInspector(); break;
+
+    case 'insert-bar-here': {
+      const mi = editor.focusBar;
+      history.do({ type: 'insertMeasure', index: mi });
+      editor.selection = null;
+      editor.setFocusBar(mi);
+      editor.render();
+      toast(`Bar inserted at ${mi + 1}`);
+      break;
+    }
+
+    case 'remove-bar-here': {
+      const mi = editor.focusBar;
+      if (score.parts[0].measures.length <= 1) break;
+      history.do({ type: 'removeMeasure', index: mi });
+      editor.selection = null;
+      editor.setFocusBar(Math.max(0, mi - 1));
+      editor.render();
+      toast(`Bar ${mi + 1} removed`);
+      break;
+    }
     case 'import': $('#file').click(); break;
 
     case 'export-musicxml':

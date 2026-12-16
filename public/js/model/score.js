@@ -70,7 +70,17 @@ export function makeVoice(n = 1, elements = []) {
 }
 
 export function makeMeasure({ voices = null } = {}) {
-  return { id: newId('m'), meter: null, keySig: null, voices: voices || [makeVoice(1, [])] };
+  return {
+    id: newId('m'),
+    // Each of these is null until something changes at this bar. A change
+    // holds from here until the next one, which is how every notation program
+    // behaves and what makes one score able to carry several of each.
+    meter: null,     // { count, unit }  - applies to every part
+    keySig: null,    // fifths            - applies to every part
+    tempo: null,     // { bpm, text }     - applies to every part
+    clef: null,      // clef name         - this part only
+    voices: voices || [makeVoice(1, [])],
+  };
 }
 
 export function makePart({
@@ -189,6 +199,35 @@ export function meterAt(score, part, mi) {
     if (m.meter) { count = m.meter.count; unit = m.meter.unit; }
   }
   return { count, unit };
+}
+
+// The key signature in force at a bar, following any mid-score change.
+export function keySigAt(score, part, mi) {
+  let fifths = score.scoreDef.keySig;
+  for (let i = 0; i <= mi && i < part.measures.length; i++) {
+    const m = part.measures[i];
+    if (m.keySig !== null && m.keySig !== undefined) fifths = m.keySig;
+  }
+  return fifths;
+}
+
+// The tempo in force at a bar.
+export function tempoAt(score, part, mi) {
+  let bpm = score.scoreDef.tempo;
+  for (let i = 0; i <= mi && i < part.measures.length; i++) {
+    const m = part.measures[i];
+    if (m.tempo && m.tempo.bpm) bpm = m.tempo.bpm;
+  }
+  return bpm;
+}
+
+// The clef in force at a bar, for this part.
+export function clefAt(part, mi) {
+  let clef = part.clef;
+  for (let i = 0; i <= mi && i < part.measures.length; i++) {
+    if (part.measures[i].clef) clef = part.measures[i].clef;
+  }
+  return clef;
 }
 
 // How a bar stands against its meter. The recognizer's beat-constraint layer

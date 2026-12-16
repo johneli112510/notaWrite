@@ -145,10 +145,14 @@ body {
 /* --- settings panel ------------------------------------------------------ */
 
 .panel {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   padding: 14px 14px 16px;
   background: var(--chrome-2);
   border-bottom: 1px solid var(--line);
+  /* Capped so the score never scrolls entirely out of sight behind it. */
+  max-height: 58vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .panel[hidden] { display: none; }
 
@@ -455,3 +459,18 @@ body {
   user-select: none;
 }
 .toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* --- bar inspector ------------------------------------------------------- */
+
+.bar-inspector { margin-bottom: 4px; }
+.bar-inspector .staves__title { text-transform: none; font-size: 13.5px; color: var(--text); }
+.bar-inspector .staves__title span { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+.field__pair { display: flex; gap: 6px; min-width: 0; }
+.field__pair input[type="number"] { width: 74px; text-align: center; font-variant-numeric: tabular-nums; }
+.field__pair input[type="text"] { flex: 1 1 auto; min-width: 0; }
+
+/* Signatures and clefs are clickable, the way they are in other editors. */
+.sheet g.meterSig, .sheet g.keySig, .sheet g.clef, .sheet g.tempo { cursor: pointer; }
+.sheet g.meterSig:hover use, .sheet g.keySig:hover use,
+.sheet g.clef:hover use, .sheet g.tempo:hover text { fill: var(--accent); }

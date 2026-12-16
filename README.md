@@ -34,6 +34,12 @@ phase 4 and is not here yet, by design — see *What comes next*.
   ties, dots and meter changes are resolved before audio sees them. Each staff
   plays with its own timbre, and transposing instruments sound where they should
   while staying written as the player reads them.
+- **Several time signatures, keys and tempos in one score.** Each change holds
+  from its bar until the next one, the way every notation program works. Clefs
+  change per staff; meter, key and tempo change for the whole score. Tap a
+  signature or clef in the score to jump the inspector to that bar.
+- **Playback follows the changes** — a tempo mark at bar 9 actually speeds the
+  playback up there, and accidentals implied by a key change are sounded right.
 - **Bars cannot overflow.** A 4/4 bar holds four beats and no more, whether you
   tap, draw or paste. When a bar is full the note flows into the next one, and a
   new bar appears if the score runs out. Changing a note's value, or dotting it,
