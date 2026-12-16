@@ -12,6 +12,11 @@ phase 4 and is not here yet, by design — see *What comes next*.
 
 ## What works today
 
+- **Chords, both ways in.** Draw two or more noteheads in one column on a
+  single stem and they come out as a chord. Or turn on **Chord** in the Notes
+  tab, select a note, and every tap stacks another notehead onto it. Each head
+  keeps its own id, because Verovio's timemap reports a chord one note at a
+  time and a head without an id would draw but never sound.
 - **Write a phrase, not a symbol.** Draw several notes in one go and they all
   convert on a single pause, in the order you wrote them. Strokes are grouped
   into symbols by how close they sit — a head, its stem and its flag belong

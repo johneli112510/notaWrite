@@ -269,7 +269,16 @@ export class Recognizer {
     let run = null;
     for (const { stroke, b } of items) {
       const nearInX = run && b.minX <= run.maxX + gap;
-      const nearInY = run && b.minY <= run.maxY + gap && b.maxY >= run.minY - gap;
+      // Strokes sitting in the same column are parts of one symbol: a chord's
+      // noteheads span several staff spaces but share a stem, so they get a
+      // taller allowance than two symbols standing side by side. Staves are
+      // further apart than this, so a note below on another staff stays out.
+      const overlapX = run ? Math.min(b.maxX, run.maxX) - Math.max(b.minX, run.minX) : 0;
+      const narrower = run
+        ? Math.min(b.maxX - b.minX, run.maxX - run.minX) : 0;
+      const stacked = overlapX >= Math.max(1, narrower * 0.5);
+      const reach = stacked ? gap * 5 : gap;
+      const nearInY = run && b.minY <= run.maxY + reach && b.maxY >= run.minY - reach;
       if (nearInX && nearInY) {
         run.strokes.push(stroke);
         run.maxX = Math.max(run.maxX, b.maxX);
@@ -324,6 +333,42 @@ export class Recognizer {
     // --- barline ----------------------------------------------------------
     if (read.labels.includes('barline') && !read.heads.length) {
       return { kind: 'barline', part, mi, confidence: read.whole[0].score };
+    }
+
+    // --- chord ------------------------------------------------------------
+    // Two or more noteheads in one group, which the grouping only puts
+    // together when they share a column, is a chord on one stem.
+    if (read.heads.length >= 2) {
+      const seen = new Set();
+      const notes = [];
+      for (const head of read.heads) {
+        const hb = head.bounds;
+        const { pname, oct } = pitchAt((hb.minY + hb.maxY) / 2, geo, part.clef);
+        const key = `${pname}${oct}`;
+        if (seen.has(key)) continue;   // two strokes over one notehead
+        seen.add(key);
+        notes.push({ pname, oct, accid: editor.armed.accid || null });
+      }
+
+      if (notes.length >= 2) {
+        const rawDur = durationFrom(read, editor.armed.dur);
+        const dots = read.labels.includes('dot') ? 1 : 0;
+        const fitted = fitToBar(editor.score, part, mi, vi, rawDur, dots);
+        const centre = read.heads.reduce(
+          (sum, h) => sum + (h.bounds.minX + h.bounds.maxX) / 2, 0,
+        ) / read.heads.length;
+
+        return {
+          kind: 'chord',
+          part, mi, vi,
+          index: indexForX(staffEl, voice, centre),
+          notes,
+          dur: fitted.dur,
+          dots: fitted.dots,
+          corrected: fitted.corrected,
+          confidence: read.heads[0].top ? read.heads[0].top.score : 0,
+        };
+      }
     }
 
     // --- note -------------------------------------------------------------

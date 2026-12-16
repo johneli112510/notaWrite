@@ -118,11 +118,7 @@
       </div>
 
       <div class="pal" role="group" aria-label="Voice" id="voice-pads">
-        <span class="pal__label">Voice</span>
-        <button class="pad pad--text is-on" data-voice="0" aria-pressed="true">1</button>
-        <button class="pad pad--text" data-voice="1" aria-pressed="false">2</button>
-        <button class="pad pad--text" data-voice="2" aria-pressed="false">3</button>
-        <button class="pad pad--text" data-voice="3" aria-pressed="false">4</button>
+        <button class="pad pad--text" data-voice-cycle title="Voice — tap to change (1 to 4)">V1</button>
       </div>
       <div class="pal" role="group" aria-label="Accidentals">
         <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
@@ -134,8 +130,22 @@
 
       <div class="pal pal--durations" role="group" aria-label="Note value"></div>
 
-      <div class="pal" role="group" aria-label="Modifiers">
+      <!-- What the next tap will put down, beside the note values it goes with. -->
+      <div class="pal" role="group" aria-label="What to place">
+        <button class="pad" data-chord title="Chord — stack notes on the selected one (C)" aria-pressed="false">
+          <svg viewBox="0 0 24 24" class="pad__svg">
+            <ellipse cx="9" cy="17" rx="4" ry="2.9" transform="rotate(-20 9 17)" fill="currentColor"/>
+            <ellipse cx="9" cy="11" rx="4" ry="2.9" transform="rotate(-20 9 11)" fill="currentColor"/>
+            <path d="M13 16.4V4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="pad" data-rest title="Rest (R)">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M8 5l4 5-3 2.4 4 2.6-1 4 .6-4.6-4.4-2.2 3-2.2z" fill="currentColor"/></svg>
+        </button>
         <button class="pad" data-dot title="Dotted (.)"><span class="pad__dot">.</span></button>
+      </div>
+
+      <div class="pal" role="group" aria-label="Modifiers">
         <button class="pad" data-tie title="Tie (T)">
           <svg viewBox="0 0 24 14" class="pad__svg"><path d="M3 4c4 6 14 6 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
@@ -144,9 +154,6 @@
         </button>
         <button class="pad pad--glyph pad--small" data-tuplet="3" title="Triplet — select the first of three notes">3</button>
         <button class="pad pad--glyph pad--small" data-grace title="Grace note">♪<sub>g</sub></button>
-        <button class="pad" data-rest title="Rest (R)">
-          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M8 5l4 5-3 2.4 4 2.6-1 4 .6-4.6-4.4-2.2 3-2.2z" fill="currentColor"/></svg>
-        </button>
       </div>
       <p class="pal-hint" id="hint">Tap a staff line to place a note</p>
     </div>

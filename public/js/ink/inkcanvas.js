@@ -3,7 +3,7 @@
 
 import { Recognizer } from './recognize.js';
 import { loadModel } from './classify.js';
-import { makeNote, makeRest } from '../model/score.js';
+import { makeNote, makeRest, makeChord } from '../model/score.js';
 
 const GROUP_PAUSE_MS = 520;      // pen up this long closes the symbol
 const TAP_SLOP = 8;              // a finger moving less than this was a tap
@@ -325,6 +325,24 @@ export class InkCanvas {
           message: `${result.pname.toUpperCase()}${result.oct}${fixed}${where}`,
           confidence: result.confidence,
         });
+        break;
+      }
+
+      case 'chord': {
+        const element = makeChord({
+          notes: result.notes, dur: result.dur, dots: result.dots,
+        });
+        const placed = editor.placeElement(result.part, result.mi, result.vi, result.index, element);
+        if (!placed) { this.onResult({ ok: false, message: 'no room for that chord' }); break; }
+
+        editor.activePartId = result.part.id;
+        editor.selection = element.id;
+        editor.render();
+        this.remember(strokes, 'chord', element.id);
+
+        const names = result.notes.map((n) => `${n.pname.toUpperCase()}${n.oct}`).join(' ');
+        const where = placed.spilled ? ` · moved to bar ${placed.mi + 1}` : '';
+        this.onResult({ ok: true, message: `${names}${where}`, confidence: result.confidence });
         break;
       }
 

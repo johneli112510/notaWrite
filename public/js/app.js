@@ -445,6 +445,9 @@ function syncChrome() {
   });
   $('[data-dot]').classList.toggle('is-on', armed.dots > 0);
   $('[data-rest]').classList.toggle('is-on', armed.rest);
+  const chordPad = $('[data-chord]');
+  chordPad.classList.toggle('is-on', armed.chord);
+  chordPad.setAttribute('aria-pressed', String(armed.chord));
   document.querySelectorAll('[data-accid]').forEach((pad) => {
     pad.classList.toggle('is-on', pad.dataset.accid === armed.accid);
   });
@@ -460,11 +463,11 @@ function syncChrome() {
   has('[data-grace]', () => !!marks && !!marks.grace);
   has('[data-tuplet]', () => !!marks && !!marks.tuplet);
 
-  document.querySelectorAll('[data-voice]').forEach((pad) => {
-    const on = Number(pad.dataset.voice) === editor.activeVoice;
-    pad.classList.toggle('is-on', on);
-    pad.setAttribute('aria-pressed', String(on));
-  });
+  const voicePad = $('[data-voice-cycle]');
+  if (voicePad) {
+    voicePad.textContent = `V${editor.activeVoice + 1}`;
+    voicePad.classList.toggle('is-on', editor.activeVoice > 0);
+  }
 
   const lyricField = $('#lyric-input');
   if (lyricField && document.activeElement !== lyricField) {
@@ -505,6 +508,11 @@ function wireChrome() {
     else if ('slur' in d) editor.toggleSlur();
     else if (d.accid) editor.setAccidental(d.accid);
     else if ('rest' in d) editor.setRestMode(!editor.armed.rest);
+    else if ('chord' in d) {
+      const on = !editor.armed.chord;
+      editor.setChordMode(on);
+      if (on && !editor.selection) toast('Chord: tap a note first, then tap the pitches to stack');
+    }
     else if ('delete' in d) editor.deleteSelection();
     else if (d.artic) editor.toggleArtic(d.artic);
     else if (d.orn) editor.setOrnament(d.orn);
@@ -679,6 +687,7 @@ function wireKeyboard() {
       case '.': editor.toggleDot(); e.preventDefault(); break;
       case 't': case 'T': editor.toggleTie(); e.preventDefault(); break;
       case 'r': case 'R': editor.setRestMode(!editor.armed.rest); e.preventDefault(); break;
+      case 'c': case 'C': editor.setChordMode(!editor.armed.chord); e.preventDefault(); break;
       case 'p': case 'P': togglePencil(); e.preventDefault(); break;
       case 's': case 'S': editor.setAccidental('s'); e.preventDefault(); break;
       case 'f': case 'F': editor.setAccidental('f'); e.preventDefault(); break;
@@ -994,11 +1003,14 @@ function wireNoteMoves() {
 
 /// A second voice is what puts two parts on one staff, each with its own stems.
 function wireVoices() {
-  document.querySelectorAll('[data-voice]').forEach((pad) => {
-    pad.addEventListener('click', () => {
-      editor.setActiveVoice(Number(pad.dataset.voice));
-      toast(`Voice ${Number(pad.dataset.voice) + 1}`);
-    });
+  const pad = $('[data-voice-cycle]');
+  if (!pad) return;
+  pad.addEventListener('click', () => {
+    // Four voices is the most a staff takes, and one button keeps the toolbar
+    // short enough that the pads past it stay reachable on an iPad.
+    const next = (editor.activeVoice + 1) % 4;
+    editor.setActiveVoice(next);
+    toast(`Voice ${next + 1}`);
   });
 }
 

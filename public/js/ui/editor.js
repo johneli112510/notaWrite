@@ -2,7 +2,7 @@
 // mutates the score directly.
 
 import {
-  makeNote, makeRest, findMeasure, findElement, fromDiatonicIndex,
+  makeNote, makeRest, makeChord, newId, findMeasure, findElement, fromDiatonicIndex,
   sylAt, withSyl, verseCount,
   diatonicIndex, measureFill, makePartLike, elementDuration, barCapacity,
   roomInBar, findBarWithRoom, largestThatFits, CLEFS,
@@ -24,7 +24,7 @@ export class Editor {
     this.engraver = new Engraver();
 
     this.selection = null;        // element id
-    this.armed = { dur: 4, dots: 0, accid: null, rest: false };
+    this.armed = { dur: 4, dots: 0, accid: null, rest: false, chord: false };
     this.activeVoice = 0;
     this.lyricVerse = 1;
     this.activePartId = null;
@@ -307,6 +307,13 @@ export class Editor {
     const steps = Math.round((geo.bottomY - point.y) / geo.halfStep);
     const index = clamp(base + steps, MIN_INDEX, MAX_INDEX);
     const { pname, oct } = fromDiatonicIndex(index);
+
+    // Chord mode: the tap adds a notehead to what is selected rather than
+    // putting another note further along the bar.
+    if (this.armed.chord && !this.armed.rest && this.selection) {
+      const id = this.addToChord(this.selection, pname, oct, this.armed.accid);
+      if (id) { this.select(id); return; }
+    }
 
     const element = this.armed.rest
       ? makeRest({ dur: this.armed.dur, dots: this.armed.dots })
@@ -600,7 +607,68 @@ export class Editor {
 
   setRestMode(on) {
     this.armed.rest = on;
+    if (on) this.armed.chord = false;
     this.onStateChange(this);
+  }
+
+  /// In chord mode a tap stacks another notehead onto the selected element
+  /// instead of inserting a new one along the bar. A rest cannot be stacked,
+  /// so the two modes are mutually exclusive.
+  setChordMode(on) {
+    this.armed.chord = on;
+    if (on) this.armed.rest = false;
+    this.onStateChange(this);
+  }
+
+  /// Add a notehead to an element, turning a note into a chord or growing one
+  /// that already exists. Returns the resulting element's id, or null when
+  /// there was nothing to add to.
+  addToChord(targetId, pname, oct, accid = null) {
+    const hit = targetId ? findElement(this.score, targetId) : null;
+    if (!hit || hit.element.kind === 'rest') return null;
+
+    const el = hit.element;
+    const existing = el.kind === 'chord'
+      ? el.notes
+      : [{ pname: el.pname, oct: el.oct, accid: el.accid, id: el.id }];
+
+    // The same pitch twice is one notehead, not two.
+    if (existing.some((n) => n.pname === pname && n.oct === oct)) return el.id;
+
+    const notes = [...existing.map((n) => ({ ...n })), { pname, oct, accid }];
+    notes.sort((a, b) => diatonicIndex(a.pname, a.oct) - diatonicIndex(b.pname, b.oct));
+
+    if (el.kind === 'chord') {
+      // Each notehead keeps its own id: Verovio's timemap reports a chord one
+      // note at a time, so a head without an id would draw but never sound.
+      const withIds = notes.map((n) => ({ ...n, id: n.id || newId('cn') }));
+      this.history.do({ type: 'patchElement', elementId: el.id, patch: { notes: withIds } });
+      this.render();
+      return el.id;
+    }
+
+    // A note becomes a chord: one op out, one op in, as a single undo step.
+    const chord = makeChord({ notes, dur: el.dur, dots: el.dots });
+    chord.tie = el.tie;
+    chord.artic = el.artic;
+    chord.ornament = el.ornament;
+    chord.fermata = el.fermata;
+    chord.dynam = el.dynam;
+    chord.hairpin = el.hairpin;
+    chord.slur = el.slur;
+    chord.tuplet = el.tuplet;
+    chord.lyrics = el.lyrics;
+
+    const { part, mi, vi, ei } = hit;
+    this.history.transact(() => {
+      this.history.do({ type: 'removeElement', partId: part.id, mi, vi, index: ei });
+      this.history.do({
+        type: 'insertElement', partId: part.id, mi, vi, index: ei, element: chord,
+      });
+    });
+    this.selection = chord.id;
+    this.render();
+    return chord.id;
   }
 
   transposeSelection(steps) {

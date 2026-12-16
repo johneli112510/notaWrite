@@ -322,6 +322,11 @@ Open the app and run through this. It takes a minute.
       appear, in order, and the message reads `4 symbols`.
 - [ ] **Scribble back and forth** over a note. It is erased, and one undo
       brings it back.
+- [ ] Place a note, select it, turn on **Chord** in the Notes tab, then tap two
+      more pitches in the same bar. They stack into one chord on one stem, and
+      **Play** sounds all three.
+- [ ] With the pencil, draw **three noteheads in one column** and one stem from
+      the lowest one. They come out as a chord.
 - [ ] **Lyrics** → tap a note, type `Glo`, press `-`, type `ri`, press `-`, type
       `a`, press space. The three syllables appear under the notes joined by
       hyphens, and the cursor has moved on.
