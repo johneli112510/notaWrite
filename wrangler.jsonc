@@ -23,5 +23,9 @@
   // Uncomment once the DNS record exists in this Cloudflare account.
   // "routes": [{ "pattern": "notawrite.eligioardales.app", "custom_domain": true }],
 
+  // Cloudflare fills this in at deploy time, so the app can show which build
+  // it is actually running. Config only - nothing to set in the dashboard.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+
   "observability": { "enabled": true }
 }

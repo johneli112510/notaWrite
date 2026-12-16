@@ -49,7 +49,73 @@ function markings() {
     slur: false,        // slurs to the following note
     grace: null,        // 'acc' | 'unacc'
     tuplet: null,       // { id, num, numbase }
+    // One entry per verse, indexed by verse - 1. A hole is a verse that has no
+    // syllable on this note, which is normal and must survive round-trips.
+    // { text, con } where con is '' | 'd' (hyphen to the next syllable) |
+    // 'u' (extender line held to the next word).
+    lyrics: [],
   };
+}
+
+/// Longest verse number in use anywhere in the score, so the UI knows how many
+/// verse rows to offer without the caller walking the score itself.
+export function verseCount(score) {
+  let most = 0;
+  for (const part of score.parts) {
+    for (const measure of part.measures) {
+      for (const voice of measure.voices) {
+        for (const el of voice.elements) {
+          if (el.lyrics) most = Math.max(most, el.lyrics.length);
+        }
+      }
+    }
+  }
+  return most;
+}
+
+/// Where each syllable sits in its word, which both notation formats must
+/// agree on. It depends on the syllable before it in the same verse - and a
+/// hyphenated word can cross a barline - so this walks a whole part in order
+/// and stamps the answer per element, before anything is written.
+export function wordPositions(part) {
+  const at = new Map();   // element id -> { [verse]: 'i' | 'm' | 't' }
+  const open = new Map(); // verse -> the previous syllable ended with a hyphen
+  for (const measure of part.measures) {
+    for (const voice of measure.voices) {
+      for (const el of voice.elements) {
+        if (!el.lyrics || !el.lyrics.length) continue;
+        const row = {};
+        el.lyrics.forEach((syl, i) => {
+          if (!syl || !syl.text) return;         // a hole keeps the verse's state
+          const verse = i + 1;
+          const dashes = syl.con === 'd';
+          const joined = open.get(verse) === true;
+          if (joined && dashes) row[verse] = 'm';
+          else if (joined) row[verse] = 't';
+          else if (dashes) row[verse] = 'i';
+          open.set(verse, dashes);
+        });
+        if (Object.keys(row).length) at.set(el.id, row);
+      }
+    }
+  }
+  return at;
+}
+
+/// The syllable on an element for a given verse, or null.
+export function sylAt(element, verse) {
+  const row = element.lyrics && element.lyrics[verse - 1];
+  return row && row.text ? row : null;
+}
+
+/// A copy of an element's lyrics with one verse set or cleared. Returned rather
+/// than mutated so it can go straight into a patchElement op and be undone.
+export function withSyl(element, verse, syl) {
+  const next = (element.lyrics || []).slice();
+  while (next.length < verse) next.push(null);
+  next[verse - 1] = syl;
+  while (next.length && !next[next.length - 1]) next.pop();
+  return next;
 }
 
 export const ARTICULATIONS = {
@@ -306,8 +372,11 @@ export function barCapacity(score, part, mi) {
 /// How much of a bar is still unwritten, in one voice.
 export function roomInBar(score, part, mi, vi) {
   const measure = part.measures[mi];
-  const voice = measure && measure.voices[vi];
-  if (!voice) return Rational.zero();
+  if (!measure) return Rational.zero();
+  const voice = measure.voices[vi];
+  // A voice nobody has written in yet is an empty voice, not a full one -
+  // otherwise a second voice could never spill into the next bar.
+  if (!voice) return barCapacity(score, part, mi);
   const room = barCapacity(score, part, mi).sub(voiceDuration(voice));
   return room.num > 0 ? room : Rational.zero();
 }

@@ -74,6 +74,7 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/notaWrite.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
@@ -104,6 +105,8 @@ jobs:
             echo "### notaWrite IPA built"
             echo ""
             echo "Download **notaWrite-unsigned-ipa-${{ github.run_number }}** from the Artifacts box below."
+            echo ""
+            echo "Build number **${{ github.run_number }}** — the app shows this under Score settings."
             echo ""
             echo "It is unsigned. Sign it with Sideloadly on Windows before it will install."
           } >> "$GITHUB_STEP_SUMMARY"

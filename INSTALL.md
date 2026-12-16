@@ -196,18 +196,38 @@ static let siteURL = URL(string: "https://notawrite.johneli112510.workers.dev")!
 To publish a release at the same time, put a tag such as `v0.1.0` in the
 **release_tag** box when you press Run workflow.
 
-### Why a web change does not build a new IPA
+### Build numbers
 
-The build only runs by itself when something under `ios/` changes. That is on
-purpose, and it is worth being clear about:
+Three numbers, shown together at the bottom of **Score settings**:
 
-**The app loads your live site, so it already has your latest work.** Edit
-`public/`, push, Cloudflare deploys, and the installed app shows the change on
-its next launch. There is no new IPA to fetch and nothing to re-sign.
+```
+notaWrite 0.2.0 build 1 · app 0.1.0 (7) · web a3f91c2b · 16 Dec 14:32
+```
 
-You need a fresh IPA only when the native shell itself changes — the Swift in
-`ios/`, the app icon, the bundle name. That is rare. Any other time, **Run
-workflow** gives you one on demand.
+- **notaWrite 0.2.0 build 1** — the source. It matches the zip you unpacked, so
+  if you are unsure which download is on the iPad, this is the answer. It lives
+  in `public/version.json`.
+- **app 0.1.0 (7)** — this IPA, from Actions run 7. Changes only when you
+  install a new one.
+- **web a3f91c2b** — the Cloudflare deployment currently loaded, and when it
+  went out. Changes on every push, with nothing to bump by hand.
+
+The last one answers "is the iPad showing my latest work?" — compare it with
+the version id in your Cloudflare deploy log.
+
+Each zip is named for the source build (`notaWrite-0.2.0-build1.zip`), so the
+file in your Downloads folder and the line in the app always agree.
+
+### When you actually need a new IPA
+
+The workflow runs on every push, so there is always a fresh one waiting. But
+you rarely need it: **the app loads your live site**, so editing `public/` and
+pushing reaches the installed app on its next launch, with no IPA and no
+re-signing.
+
+A new IPA is only required when the native shell itself changes — the Swift in
+`ios/`, the app icon, the bundle name. If you later want to stop building on
+every push, the workflow file shows how to narrow it to `ios/` alone.
 
 ### Installing it from Windows
 
@@ -293,10 +313,17 @@ Open the app and run through this. It takes a minute.
       bracketed for the voices and braced for the piano.
 - [ ] The pencil button turns blue, and drawing a notehead with a stem on a
       staff produces a note at that pitch after a short pause.
+- [ ] **Lyrics** → tap a note, type `Glo`, press `-`, type `ri`, press `-`, type
+      `a`, press space. The three syllables appear under the notes joined by
+      hyphens, and the cursor has moved on.
+- [ ] Set **Verse** to 2 and type again — a second line appears below the first.
+- [ ] **Notes → Voice 2**, then tap low on the same staff. A second voice appears
+      with its own stems, and bar 1 still refuses a fifth beat.
 - [ ] Reloading the page brings the score back.
 - [ ] Turning off Wi-Fi and reloading still opens the app.
+- [ ] The bottom of **Score settings** shows a build line.
 
-If all eight pass, the install is sound.
+If all of those pass, the install is sound.
 
 ---
 

@@ -61,6 +61,8 @@ async function boot() {
   buildBarPickers();
   buildDynamicPads();
   wireTabs();
+  wireLyrics();
+  wireVoices();
   wireChrome();
   wireStaves();
   wireBarInspector();
@@ -77,6 +79,7 @@ async function boot() {
   syncChrome();
   registerServiceWorker();
   setupInk();
+  showBuild();
 }
 
 // --- pencil ---------------------------------------------------------------
@@ -455,6 +458,18 @@ function syncChrome() {
   has('[data-slur]', () => !!marks && !!marks.slur);
   has('[data-grace]', () => !!marks && !!marks.grace);
   has('[data-tuplet]', () => !!marks && !!marks.tuplet);
+
+  document.querySelectorAll('[data-voice]').forEach((pad) => {
+    const on = Number(pad.dataset.voice) === editor.activeVoice;
+    pad.classList.toggle('is-on', on);
+    pad.setAttribute('aria-pressed', String(on));
+  });
+
+  const lyricField = $('#lyric-input');
+  if (lyricField && document.activeElement !== lyricField) {
+    const syl = editor.currentSyl;
+    lyricField.value = syl ? syl.text : '';
+  }
 
   $('#undo').disabled = !history.canUndo;
   $('#redo').disabled = !history.canRedo;
@@ -838,6 +853,123 @@ function toast(message, ms = 2000) {
     el.classList.remove('is-up');
     setTimeout(() => { el.hidden = true; }, 220);
   }, ms);
+}
+
+/// Which build this is. The web build comes from Cloudflare's own version
+/// metadata, so it changes on every deploy with nothing to remember; the app
+/// build is injected by the native shell when there is one. Between them you
+/// can always tell what the iPad is actually running.
+async function showBuild() {
+  const el = $('#build-info');
+  if (!el) return;
+
+  const native = typeof window !== 'undefined' ? window.NOTAWRITE_NATIVE : null;
+  const parts = [];
+
+  // The source build, shipped as a file, so the zip you unpacked and the thing
+  // running on the iPad carry the same number.
+  try {
+    const res = await fetch('./version.json', { cache: 'no-store' });
+    if (res.ok) {
+      const meta = await res.json();
+      parts.push(`notaWrite ${meta.version} build ${meta.build}`);
+    }
+  } catch (_) { /* a missing version.json is not worth a visible error */ }
+
+  if (native) parts.push(`app ${native.version} (${native.build})`);
+
+  try {
+    const res = await fetch(api('/api/version'), { cache: 'no-store' });
+    if (res.ok) {
+      const v = await res.json();
+      parts.push(`web ${v.build}`);
+      if (v.deployed) {
+        parts.push(new Date(v.deployed).toLocaleString(undefined, {
+          month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        }));
+      }
+    } else {
+      parts.push('web dev');
+    }
+  } catch (_) {
+    parts.push('web offline');
+  }
+
+  el.textContent = parts.join(' · ');
+}
+
+/// Typing words under notes. The field stays focused so the iPad keyboard does
+/// not drop between syllables; the key that ends a syllable also says how it
+/// joins the next one, which is how every notation app does this.
+function wireLyrics() {
+  const field = $('#lyric-input');
+  const verse = $('#lyric-verse');
+  if (!field || !verse) return;
+
+  const commit = (con) => {
+    editor.setSyllable(field.value, con);
+    field.value = editor.currentSyl ? editor.currentSyl.text : '';
+    field.focus();
+  };
+
+  field.addEventListener('keydown', (event) => {
+    if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); commit(''); }
+    else if (event.key === '-') { event.preventDefault(); commit('d'); }
+    else if (event.key === '_') { event.preventDefault(); commit('u'); }
+    else if (event.key === 'ArrowRight' && !field.value) { event.preventDefault(); editor.stepLyric(1); }
+    else if (event.key === 'ArrowLeft' && !field.value) { event.preventDefault(); editor.stepLyric(-1); }
+    else if (event.key === 'Backspace' && !field.value) { event.preventDefault(); editor.stepLyric(-1); }
+    // Every other key types normally; the arrows above only move on an empty
+    // field so they still edit the text the user is partway through.
+    event.stopPropagation();
+  });
+
+  // Leaving the field should not lose what was typed into it. The note and
+  // verse are captured now and written after the tap that caused the blur has
+  // finished, so a re-render cannot land in the middle of it and the syllable
+  // cannot end up on whichever note was tapped next.
+  field.addEventListener('blur', () => {
+    const typed = field.value.trim();
+    const existing = editor.currentSyl;
+    if (!typed || (existing && existing.text === typed)) return;
+    const elementId = editor.selection;
+    const n = editor.lyricVerse;
+    const con = existing ? existing.con : '';
+    setTimeout(() => {
+      editor.setSyllable(typed, con, { advance: false, elementId, verse: n });
+    }, 0);
+  });
+
+  // With the Lyrics tab open, tapping a note should put the keyboard where the
+  // next syllable goes rather than making the user reach for the field.
+  $('#sheet').addEventListener('pointerup', () => {
+    const panel = document.querySelector('[data-panel="lyrics"]');
+    if (panel && !panel.hidden) setTimeout(() => field.focus(), 0);
+  });
+
+  verse.addEventListener('change', () => {
+    editor.setLyricVerse(Number(verse.value));
+    field.value = editor.currentSyl ? editor.currentSyl.text : '';
+    field.focus();
+  });
+
+  $('#lyric-prev').addEventListener('click', () => { editor.stepLyric(-1); field.focus(); });
+  $('#lyric-next').addEventListener('click', () => { editor.stepLyric(1); field.focus(); });
+  $('#lyric-clear').addEventListener('click', () => {
+    editor.clearSyllable();
+    field.value = '';
+    field.focus();
+  });
+}
+
+/// A second voice is what puts two parts on one staff, each with its own stems.
+function wireVoices() {
+  document.querySelectorAll('[data-voice]').forEach((pad) => {
+    pad.addEventListener('click', () => {
+      editor.setActiveVoice(Number(pad.dataset.voice));
+      toast(`Voice ${Number(pad.dataset.voice) + 1}`);
+    });
+  });
 }
 
 function registerServiceWorker() {

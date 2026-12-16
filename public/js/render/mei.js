@@ -2,7 +2,7 @@
 // Every note carries its model id as xml:id, which is how a click on the
 // rendered SVG finds its way back to the object that drew it.
 
-import { meterAt, CLEFS, GROUP_SYMBOLS, staffRuns } from '../model/score.js';
+import { meterAt, CLEFS, GROUP_SYMBOLS, staffRuns, wordPositions } from '../model/score.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[<>&"']/g, (c) => (
@@ -25,7 +25,18 @@ function noteXml(note) {
   return attrs;
 }
 
-function elementXml(el) {
+function lyricsXml(el, wordpos) {
+  if (el.kind === 'rest' || !el.lyrics || !el.lyrics.length) return '';
+  return el.lyrics.map((syl, i) => {
+    if (!syl || !syl.text) return '';
+    const verse = i + 1;
+    const pos = wordpos && wordpos[verse] ? ` wordpos="${wordpos[verse]}"` : '';
+    const con = syl.con ? ` con="${esc(syl.con)}"` : '';
+    return `<verse n="${verse}"><syl${pos}${con}>${esc(syl.text)}</syl></verse>`;
+  }).join('');
+}
+
+function elementXml(el, wordpos) {
   if (el.kind === 'rest') {
     const dots = el.dots ? ` dots="${el.dots}"` : '';
     return `<rest xml:id="${esc(el.id)}" dur="${el.dur}"${dots}/>`;
@@ -40,15 +51,18 @@ function elementXml(el) {
     const inner = el.notes
       .map((n) => `<note ${noteXml({ ...n, id: n.id || `${el.id}-${n.pname}${n.oct}` }).join(' ')}/>`)
       .join('');
-    return `<chord xml:id="${esc(el.id)}" dur="${el.dur}"${dots}${tie}${artic}${grace}>${inner}</chord>`;
+    return `<chord xml:id="${esc(el.id)}" dur="${el.dur}"${dots}${tie}${artic}${grace}>`
+      + `${inner}${lyricsXml(el, wordpos)}</chord>`;
   }
 
-  return `<note ${noteXml(el).join(' ')} dur="${el.dur}"${dots}${tie}${artic}${grace}/>`;
+  const head = `<note ${noteXml(el).join(' ')} dur="${el.dur}"${dots}${tie}${artic}${grace}`;
+  const verses = lyricsXml(el, wordpos);
+  return verses ? `${head}>${verses}</note>` : `${head}/>`;
 }
 
 /// Wraps runs of elements that share a tuplet into <tuplet>, leaving the rest
 /// alone. Consecutive membership is what defines the group.
-function voiceBodyXml(voice) {
+function voiceBodyXml(voice, wordpos) {
   if (!voice.elements.length) return `<mRest xml:id="${esc(voice.id)}-mrest"/>`;
 
   const out = [];
@@ -62,10 +76,11 @@ function voiceBodyXml(voice) {
 
   for (const el of voice.elements) {
     const t = el.tuplet;
-    if (t && run && run.id === t.id) { run.body.push(elementXml(el)); continue; }
+    const wp = wordpos && wordpos.get(el.id);
+    if (t && run && run.id === t.id) { run.body.push(elementXml(el, wp)); continue; }
     flush();
-    if (t) run = { id: t.id, num: t.num, numbase: t.numbase, body: [elementXml(el)] };
-    else out.push(elementXml(el));
+    if (t) run = { id: t.id, num: t.num, numbase: t.numbase, body: [elementXml(el, wp)] };
+    else out.push(elementXml(el, wp));
   }
   flush();
   return out.join('');
@@ -130,7 +145,7 @@ function clefXml(name) {
   return `<clef shape="${clef.shape}" line="${clef.line}"${dis}/>`;
 }
 
-function measureXml(score, mi) {
+function measureXml(score, mi, wordpos) {
   const staves = score.parts.map((part, pi) => {
     const measure = part.measures[mi];
     if (!measure) return '';
@@ -138,7 +153,7 @@ function measureXml(score, mi) {
     const clefChange = measure.clef ? clefXml(measure.clef) : '';
     const layers = measure.voices.map((voice, vi) => (
       `<layer xml:id="${esc(voice.id)}" n="${voice.n}">`
-        + `${vi === 0 ? clefChange : ''}${voiceBodyXml(voice)}</layer>`
+        + `${vi === 0 ? clefChange : ''}${voiceBodyXml(voice, wordpos && wordpos[pi])}</layer>`
     )).join('');
     return `<staff xml:id="${esc(measure.id)}-s${pi + 1}" n="${pi + 1}">${layers}</staff>`;
   }).join('');
@@ -229,7 +244,10 @@ export function scoreToMei(score) {
 
   const staffGrp = staffGroupsXml(score);
   const barCount = Math.max(...score.parts.map((p) => p.measures.length));
-  const measures = Array.from({ length: barCount }, (_, mi) => measureXml(score, mi)).join('');
+  // Once per part, not once per bar: a hyphenated word can cross a barline.
+  const wordpos = score.parts.map(wordPositions);
+  const measures = Array.from({ length: barCount },
+    (_, mi) => measureXml(score, mi, wordpos)).join('');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="4.0.0">

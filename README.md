@@ -44,7 +44,14 @@ phase 4 and is not here yet, by design — see *What comes next*.
   tap, draw or paste. When a bar is full the note flows into the next one, and a
   new bar appears if the score runs out. Changing a note's value, or dotting it,
   is held to the same rule.
-- **MusicXML in and out** — the format your OMR server speaks.
+- **Lyrics.** Up to four verses under a staff. Tap a note and type: space ends a
+  word, `-` hyphenates into the next syllable, `_` holds an extender line. Words
+  stay attached to their notes through every edit, and a hyphenated word keeps
+  its break when it crosses a barline.
+- **Up to four voices per staff.** Soprano and alto on one staff, each with its
+  own stems and its own bar capacity. A voice is created where you first write
+  in it, so an unused voice never prints a rest you did not ask for.
+- **MusicXML in and out** — the format your OMR server speaks, lyrics included.
 - **MEI and MIDI export.**
 - **Offline.** Everything including the engraver is served from your own origin
   and cached, so the app works on a plane.
@@ -141,7 +148,7 @@ understand notation. That is what keeps deployment to one command.
 | 3 | Sync and offline | an edit survives a reload on a second device |
 | ~~4~~ | ~~Handwriting~~ | first pass done - 96% on held-out synthetic strokes |
 | 5 | Import and export | OMR server wired to PDF import |
-| 6 | Score craft | ~~multi-staff~~ done; parts extraction, multi-voice, page layout |
+| 6 | Score craft | ~~multi-staff~~, ~~multi-voice~~, ~~lyrics~~ done; parts extraction, chord symbols, page layout |
 
 **Phase 2 finish.** `playback.js` has one function, `voice()`, that makes a sound.
 Replacing its body with a sampler is the whole job; nothing else moves. Use
@@ -155,6 +162,20 @@ classified on device from [HOMUS](https://grfia.dlsi.ua.es/homus/) trajectory
 data; the OMR server keeps the PDF and photo import path, where latency does not
 matter. Confirm HOMUS's terms with its author before shipping a commercial model,
 and do not train on MUSCIMA++ or CVC-MUSCIMA — both are CC BY-NC-SA.
+
+## Build numbers
+
+Three numbers, each answering a different question. All three show at the bottom
+of **Score settings**.
+
+| Shown as | Comes from | Changes when |
+|---|---|---|
+| `notaWrite 0.2.0 build 1` | `public/version.json` | the source changes — this is the zip you unpacked |
+| `app 0.1.0 (7)` | the IPA's `CFBundleVersion`, set by CI to the Actions run number | you install a new IPA |
+| `web a3f91c2b` | Cloudflare's own version metadata | you push and Cloudflare deploys |
+
+`node tools/bump.mjs` advances the source build and prints the name the zip
+should carry; `--minor` starts a new minor version at build 1.
 
 ## Licences
 

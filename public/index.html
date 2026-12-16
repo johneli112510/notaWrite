@@ -84,6 +84,8 @@
     <select id="template" aria-label="Score template"></select>
     <button class="btn btn--quiet" data-action="new">New from template</button>
   </div>
+
+  <p class="panel__build" id="build-info">build …</p>
   <input id="file" type="file" accept=".xml,.musicxml,.mxl,text/xml,application/xml" hidden>
 </aside>
 
@@ -96,12 +98,20 @@
     <button class="tab" data-tab="orn" role="tab" aria-selected="false">Ornaments</button>
     <button class="tab" data-tab="dyn" role="tab" aria-selected="false">Dynamics</button>
     <button class="tab" data-tab="measures" role="tab" aria-selected="false">Measures</button>
+    <button class="tab" data-tab="lyrics" role="tab" aria-selected="false">Lyrics</button>
     <button class="tab" data-tab="text" role="tab" aria-selected="false">Text</button>
   </nav>
 
   <div class="tabwrap">
     <!-- Notes -->
     <div class="tabpanel is-on" data-panel="notes" role="tabpanel">
+      <div class="pal" role="group" aria-label="Voice" id="voice-pads">
+        <span class="pal__label">Voice</span>
+        <button class="pad pad--text is-on" data-voice="0" aria-pressed="true">1</button>
+        <button class="pad pad--text" data-voice="1" aria-pressed="false">2</button>
+        <button class="pad pad--text" data-voice="2" aria-pressed="false">3</button>
+        <button class="pad pad--text" data-voice="3" aria-pressed="false">4</button>
+      </div>
       <div class="pal" role="group" aria-label="Accidentals">
         <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
         <button class="pad pad--glyph" data-accid="s" title="Sharp (S)">♯</button>
@@ -196,6 +206,25 @@
     </div>
 
     <!-- Text -->
+    <div class="tabpanel" data-panel="lyrics" role="tabpanel" hidden>
+      <div class="pal pal--wide">
+        <label class="inline"><span>Verse</span>
+          <select id="lyric-verse" aria-label="Verse">
+            <option value="1" selected>1</option><option value="2">2</option>
+            <option value="3">3</option><option value="4">4</option>
+          </select>
+        </label>
+        <label class="inline inline--grow"><span>Syllable</span>
+          <input id="lyric-input" type="text" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" placeholder="Glo" aria-label="Syllable for the selected note">
+        </label>
+        <button class="btn btn--quiet" id="lyric-prev" title="Previous note">‹</button>
+        <button class="btn btn--quiet" id="lyric-next" title="Next note">›</button>
+        <button class="btn btn--quiet" id="lyric-clear">Clear</button>
+      </div>
+      <p class="pal-hint"><b>Space</b> ends a word · <b>-</b> hyphenates · <b>_</b> holds a line</p>
+    </div>
+
     <div class="tabpanel" data-panel="text" role="tabpanel" hidden>
       <div class="pal pal--wide">
         <label class="inline"><span>Rehearsal</span><input id="bar-reh" type="text" maxlength="6" placeholder="A" aria-label="Rehearsal mark"></label>

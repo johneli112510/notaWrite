@@ -32,6 +32,19 @@ export default {
       return json({ ok: true, now: Date.now() });
     }
 
+    // Which build is live. Public, and deliberately before the device check:
+    // it says nothing about anybody and is the first thing to look at when
+    // the iPad seems to be showing something stale.
+    if (path === '/api/version') {
+      const v = env.CF_VERSION_METADATA || {};
+      return new Response(JSON.stringify({
+        // Short enough to read off a screen, long enough to be unique.
+        build: v.id ? String(v.id).slice(0, 8) : 'dev',
+        tag: v.tag || null,
+        deployed: v.timestamp || null,
+      }), { headers: { ...JSON_HEADERS, 'cache-control': 'no-store' } });
+    }
+
     const device = deviceOf(request);
     if (!device) return bad('Missing x-device-id header', 401);
 

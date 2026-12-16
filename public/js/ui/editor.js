@@ -3,6 +3,7 @@
 
 import {
   makeNote, makeRest, findMeasure, findElement, fromDiatonicIndex,
+  sylAt, withSyl, verseCount,
   diatonicIndex, measureFill, makePartLike, elementDuration, barCapacity,
   roomInBar, findBarWithRoom, largestThatFits, CLEFS,
 } from '../model/score.js';
@@ -25,6 +26,7 @@ export class Editor {
     this.selection = null;        // element id
     this.armed = { dur: 4, dots: 0, accid: null, rest: false };
     this.activeVoice = 0;
+    this.lyricVerse = 1;
     this.activePartId = null;
     this.playingIds = new Set();
     this.pendingRender = null;
@@ -272,6 +274,13 @@ export class Editor {
   /// bar is clipped to the bar, because there is nowhere else for it to go.
   placeElement(part, mi, vi, index, element) {
     const capacity = barCapacity(this.score, part, mi);
+    const ensureVoice = (atMi, atVi) => {
+      const measure = part.measures[atMi];
+      if (!measure || measure.voices[atVi]) return atVi;
+      if (atVi !== measure.voices.length) return measure.voices.length - 1;
+      this.history.do({ type: 'insertVoice', partId: part.id, mi: atMi, vi: atVi });
+      return atVi;
+    };
 
     if (elementDuration(element).gt(capacity)) {
       const fit = largestThatFits(capacity, element.dots || 0);
@@ -281,6 +290,16 @@ export class Editor {
     }
 
     const needed = elementDuration(element);
+    // The voice has to exist before the bar can be asked whether it has room.
+    if (!part.measures[mi] || !part.measures[mi].voices[vi]) {
+      this.history.transact(() => {
+        const madeVi = ensureVoice(mi, vi);
+        this.history.do({
+          type: 'insertElement', partId: part.id, mi, vi: madeVi, index: 0, element,
+        });
+      });
+      return { mi, vi, index: 0, spilled: false, added: false };
+    }
     const targetMi = findBarWithRoom(this.score, part, mi, vi, needed);
 
     if (targetMi === -1) {
@@ -297,6 +316,16 @@ export class Editor {
     }
 
     const spilled = targetMi !== mi;
+    if (spilled && !part.measures[targetMi].voices[vi]) {
+      this.history.transact(() => {
+        const madeVi = ensureVoice(targetMi, vi);
+        this.history.do({
+          type: 'insertElement', partId: part.id, mi: targetMi, vi: madeVi, index: 0, element,
+        });
+      });
+      return { mi: targetMi, vi, index: 0, spilled: true, added: false };
+    }
+
     const targetIndex = spilled
       ? part.measures[targetMi].voices[vi].elements.length
       : index;
@@ -305,6 +334,22 @@ export class Editor {
       type: 'insertElement', partId: part.id, mi: targetMi, vi, index: targetIndex, element,
     });
     return { mi: targetMi, vi, index: targetIndex, spilled, added: false };
+  }
+
+  /// Which voice new notes go into on the active staff. A second voice is what
+  /// puts soprano and alto on one staff, each with its own stems.
+  setActiveVoice(vi) {
+    this.activeVoice = Math.max(0, Math.min(3, Math.round(vi)));
+    this.selection = null;
+    this.refreshHighlight();
+    this.onStateChange(this);
+  }
+
+  /// How many voices the active part uses anywhere, so the UI can show them.
+  get voiceCount() {
+    const part = this.score.parts.find((p) => p.id === this.activePartId) || this.score.parts[0];
+    if (!part) return 1;
+    return part.measures.reduce((most, m) => Math.max(most, m.voices.length), 1);
   }
 
   /// What a bar still has room for, used by the palette to stay honest.
@@ -337,20 +382,78 @@ export class Editor {
     }
   }
 
-  moveSelection(delta) {
+  moveSelection(delta, { singable = false } = {}) {
+    // `singable` walks only what can carry a word, so typing lyrics steps over
+    // rests instead of stalling on them.
     const flat = [];
+    let current = -1;
     for (const part of this.score.parts) {
       for (let mi = 0; mi < part.measures.length; mi++) {
         for (let vi = 0; vi < part.measures[mi].voices.length; vi++) {
           if (vi !== this.activeVoice) continue;
-          for (const el of part.measures[mi].voices[vi].elements) flat.push(el.id);
+          for (const el of part.measures[mi].voices[vi].elements) {
+            // The selected element is the anchor even when it is being skipped.
+            if (el.id === this.selection) current = flat.length;
+            if (singable && el.kind === 'rest') continue;
+            flat.push(el.id);
+          }
         }
       }
     }
     if (!flat.length) return;
     const at = flat.indexOf(this.selection);
-    const next = at === -1 ? (delta > 0 ? 0 : flat.length - 1) : clamp(at + delta, 0, flat.length - 1);
+    const from = at !== -1 ? at : (current !== -1 ? current - (delta > 0 ? 1 : 0) : -1);
+    const next = from === -1
+      ? (delta > 0 ? 0 : flat.length - 1)
+      : clamp(from + delta, 0, flat.length - 1);
     this.select(flat[next]);
+  }
+
+  // --- lyrics ------------------------------------------------------------
+
+  /// Which verse row typing goes into. Verses are 1-based, as they are sung.
+  setLyricVerse(verse) {
+    this.lyricVerse = Math.max(1, Math.min(8, Math.round(verse)));
+    this.onStateChange(this);
+  }
+
+  /// The syllable currently under the cursor, for the entry field to show.
+  get currentSyl() {
+    if (!this.selection) return null;
+    const hit = findElement(this.score, this.selection);
+    if (!hit || hit.element.kind === 'rest') return null;
+    return sylAt(hit.element, this.lyricVerse);
+  }
+
+  /// Write one syllable and step to the next note. `con` says how this
+  /// syllable joins what follows: '' ends a word, 'd' hyphenates into the next
+  /// syllable, 'u' holds an extender line across the notes that follow.
+  setSyllable(text, con = '', { advance = true, elementId = null, verse = null } = {}) {
+    const body = (text || '').trim();
+    const target = elementId || this.selection;
+    if (!target) return false;
+    const hit = findElement(this.score, target);
+    if (!hit || hit.element.kind === 'rest') return false;
+    const n = verse || this.lyricVerse;
+
+    this.history.do({
+      type: 'patchElement',
+      elementId: target,
+      patch: { lyrics: withSyl(hit.element, n, body ? { text: body, con } : null) },
+    });
+    this.render();
+    if (advance) this.moveSelection(1, { singable: true });
+    return true;
+  }
+
+  /// Clear the syllable under the cursor without moving.
+  clearSyllable() {
+    return this.setSyllable('', '', { advance: false });
+  }
+
+  /// Walk to the next or previous note that can hold a word.
+  stepLyric(delta) {
+    this.moveSelection(delta, { singable: true });
   }
 
   // --- edits -------------------------------------------------------------

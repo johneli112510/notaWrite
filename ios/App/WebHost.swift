@@ -23,6 +23,17 @@ struct WebHost: UIViewRepresentable {
         // Persistent store, so the service worker and localStorage survive relaunches.
         configuration.websiteDataStore = .default()
 
+        // So the page can show which IPA this is, next to which web build it
+        // loaded. CURRENT_PROJECT_VERSION is set by CI to the Actions run number.
+        let info = Bundle.main.infoDictionary
+        let build = (info?["CFBundleVersion"] as? String) ?? "?"
+        let version = (info?["CFBundleShortVersionString"] as? String) ?? "?"
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.NOTAWRITE_NATIVE = { build: \"\(build)\", version: \"\(version)\" };",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
+
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false

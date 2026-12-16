@@ -551,7 +551,9 @@ body {
   color: var(--text-dim);
   white-space: nowrap;
   align-self: center;
+  flex: 0 0 auto;
 }
+.pal-hint b { color: var(--text); font-weight: 600; }
 
 .inline {
   display: inline-flex;
@@ -584,3 +586,21 @@ body {
   .tabpanel { gap: 8px; }
   .pal--fixed { bottom: calc(7px + env(safe-area-inset-bottom)); right: 6px; }
 }
+
+.panel__build {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+/* A pad that shows a number or short word rather than a glyph. */
+.pad--text {
+  min-width: 38px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#lyric-input { font-size: 16px; } /* 16px keeps iOS from zooming the page on focus */

@@ -3,7 +3,7 @@
 // It is produced on export and parsed on import - never held as the live score.
 
 import {
-  makeScore, makePart, makeMeasure, makeVoice, makeNote, makeRest, makeChord,
+  makeScore, makePart, makeMeasure, makeVoice, makeNote, makeRest, makeChord, wordPositions,
 } from '../model/score.js';
 
 const TYPE_BY_DUR = {
@@ -61,19 +61,60 @@ function noteXml(note, { isChordMember = false, dur, dots, voice }) {
   return bits.join('');
 }
 
-function elementXml(el, voiceNumber) {
+const SYLLABIC = { i: 'begin', m: 'middle', t: 'end' };
+
+/// Read a note's <lyric> elements back into the model's sparse verse array.
+/// The hyphen is implied by <syllabic>: begin and middle continue the word, so
+/// they carry the dash the model stores explicitly.
+function lyricsFromXml(noteEl) {
+  const rows = [];
+  noteEl.querySelectorAll(':scope > lyric').forEach((lyricEl) => {
+    const body = text(lyricEl, 'text');
+    if (!body) return;
+    const verse = Number(lyricEl.getAttribute('number') || rows.length + 1);
+    const syllabic = text(lyricEl, 'syllabic');
+    const con = lyricEl.querySelector(':scope > extend') ? 'u'
+      : (syllabic === 'begin' || syllabic === 'middle') ? 'd' : '';
+    while (rows.length < verse) rows.push(null);
+    rows[verse - 1] = { text: body, con };
+  });
+  return rows;
+}
+
+function lyricsXml(el, wordpos) {
+  if (el.kind === 'rest' || !el.lyrics || !el.lyrics.length) return '';
+  return el.lyrics.map((syl, i) => {
+    if (!syl || !syl.text) return '';
+    const verse = i + 1;
+    const pos = wordpos && wordpos[verse];
+    return `<lyric number="${verse}">`
+      + `<syllabic>${pos ? SYLLABIC[pos] : 'single'}</syllabic>`
+      + `<text>${esc(syl.text)}</text>`
+      + (syl.con === 'u' ? '<extend/>' : '')
+      + '</lyric>';
+  }).join('');
+}
+
+function elementXml(el, voiceNumber, wordpos) {
   if (el.kind === 'rest') {
     return `<note><rest/><duration>${divisionsFor(el.dur, el.dots)}</duration>`
       + `<voice>${voiceNumber}</voice><type>${TYPE_BY_DUR[el.dur] || 'quarter'}</type>`
       + '<dot/>'.repeat(el.dots) + '</note>';
   }
   if (el.kind === 'chord') {
-    return el.notes.map((n, i) => noteXml(n, {
-      isChordMember: i > 0, dur: el.dur, dots: el.dots, voice: voiceNumber,
-    })).join('');
+    // Words belong to the chord, so MusicXML hangs them on its first note.
+    const verses = lyricsXml(el, wordpos);
+    return el.notes.map((n, i) => {
+      const one = noteXml(n, {
+        isChordMember: i > 0, dur: el.dur, dots: el.dots, voice: voiceNumber,
+      });
+      return i === 0 && verses ? one.replace('</note>', `${verses}</note>`) : one;
+    }).join('');
   }
   const tie = el.tie === 'i' ? '<tie type="start"/>' : el.tie === 't' ? '<tie type="stop"/>' : '';
-  const body = noteXml(el, { dur: el.dur, dots: el.dots, voice: voiceNumber });
+  let body = noteXml(el, { dur: el.dur, dots: el.dots, voice: voiceNumber });
+  const verses = lyricsXml(el, wordpos);
+  if (verses) body = body.replace('</note>', `${verses}</note>`);
   return tie ? body.replace('<note>', `<note>${tie}`) : body;
 }
 
@@ -87,6 +128,8 @@ export function scoreToMusicXML(score) {
 
   const parts = score.parts.map((part, pi) => {
     const clef = CLEF_XML[part.clef] || CLEF_XML.treble;
+    // Once per part: a hyphenated word can cross a barline.
+    const wordpos = wordPositions(part);
     const measures = part.measures.map((measure, mi) => {
       const attrs = [];
       if (mi === 0) {
@@ -99,7 +142,8 @@ export function scoreToMusicXML(score) {
       }
 
       const voices = measure.voices.map((voice, vi) => {
-        const notes = voice.elements.map((el) => elementXml(el, vi + 1)).join('');
+        const notes = voice.elements
+          .map((el) => elementXml(el, vi + 1, wordpos.get(el.id))).join('');
         // A second or later voice has to be rewound to the start of the bar.
         const backup = vi > 0 ? `<backup><duration>${measureDivisions(measure.voices[vi - 1])}</duration></backup>` : '';
         return backup + notes;
@@ -224,16 +268,21 @@ export function musicXmlToScore(xmlText) {
         const previous = list[list.length - 1];
 
         if (isChord && previous) {
+          const chordVerses = lyricsFromXml(noteEl);
+          if (chordVerses.length && !(previous.lyrics || []).length) previous.lyrics = chordVerses;
           if (previous.kind === 'chord') {
             previous.notes.push({ pname: step, oct, accid });
           } else if (previous.kind === 'note') {
-            list[list.length - 1] = makeChord({
+            const promoted = makeChord({
               dur: previous.dur, dots: previous.dots,
               notes: [
                 { pname: previous.pname, oct: previous.oct, accid: previous.accid },
                 { pname: step, oct, accid },
               ],
             });
+            // The note's words belong to the chord it just became.
+            if ((previous.lyrics || []).length) promoted.lyrics = previous.lyrics;
+            list[list.length - 1] = promoted;
           }
           return;
         }
@@ -241,6 +290,8 @@ export function musicXmlToScore(xmlText) {
         const note = makeNote({ pname: step, oct, accid, dur, dots });
         const tie = noteEl.querySelector(':scope > tie');
         if (tie) note.tie = tie.getAttribute('type') === 'start' ? 'i' : 't';
+        const verses = lyricsFromXml(noteEl);
+        if (verses.length) note.lyrics = verses;
         list.push(note);
       });
 
