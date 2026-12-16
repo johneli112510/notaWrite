@@ -1,3 +1,4 @@
+import { setupWorkspace } from './ui/workspace.js';
 import { setupPencil } from './ink/pencil.js';
 // Wiring. Everything that touches the score goes through the editor, which
 // goes through the history, which goes through the operation log.
@@ -30,6 +31,7 @@ let editor;
 let playback;
 let history;
 let cursorFrames = [];
+let workspace;
 
 // --- boot -----------------------------------------------------------------
 
@@ -49,7 +51,8 @@ async function boot() {
   // The editor enforces the bar length; this is how it tells the person.
   editor.onPlacement = (info) => {
     if (!info) return;
-    if (info.blocked === 'tuplet') toast(`A triplet needs ${info.need} notes in a row`, 2400);
+    if (info.blocked === 'voice') toast('Add a note in the previous voice first');
+    else if (info.blocked === 'tuplet') toast(`A triplet needs ${info.need} notes in a row`, 2400);
     else if (info.blocked === 'dot') toast('A dot would overflow the bar', 2200);
     else if (info.clamped) toast(`Bar was full — shortened to fit`, 2200);
     else if (info.added) toast('Bar was full — added a bar', 2000);
@@ -86,6 +89,8 @@ async function boot() {
   // A handle for the console, and for anything that wants to drive the editor.
   const ink = setupPencil(editor, toast);
   window.notaWrite = { ink, editor, history, playback, toast };
+  workspace = setupWorkspace(editor, playback, ink, toast, togglePlay);
+  workspace.sync();
 }
 
 
@@ -116,7 +121,7 @@ function buildDurationPads() {
   const host = $('.pal--durations');
   host.innerHTML = DURATIONS.map((dur, i) => (
     `<button class="pad" data-dur="${dur}" title="${DURATION_NAMES[dur]} note (${i + 1})"
-       aria-label="${DURATION_NAMES[dur]} note">${noteIcon(dur)}</button>`
+       aria-label="${DURATION_NAMES[dur]} note">${noteIcon(dur)}<span>${dur<16?DURATION_NAMES[dur]:dur+(dur===32?'nd':'th')}</span></button>`
   )).join('');
 }
 
@@ -391,6 +396,7 @@ function escapeHtml(value) {
 function syncChrome() {
   if (!editor) return;
   $('#location').textContent = 'Bar '+(editor.focusBar+1)+' of '+history.score.parts[0].measures.length;
+  workspace?.sync();
   const { armed } = editor;
 
   document.querySelectorAll('[data-dur]').forEach((pad) => {
@@ -524,11 +530,11 @@ function wireChrome() {
 async function runAction(action) {
   const score = history.score;
   switch (action) {
-    case 'add-bar': editor.addMeasure(); toast('Bar added'); break;
+    case 'add-bar': editor.addMeasure(); workspace.jump(score.parts[0].measures.length-1); toast('Bar added'); break;
     case 'remove-bar': editor.removeLastMeasure(); break;
 
-    case 'bar-prev': editor.setFocusBar(editor.focusBar - 1); syncBarInspector(); break;
-    case 'bar-next': editor.setFocusBar(editor.focusBar + 1); syncBarInspector(); break;
+    case 'bar-prev': workspace.jump(editor.focusBar - 1); break;
+    case 'bar-next': workspace.jump(editor.focusBar + 1); break;
 
     case 'insert-bar-here': {
       const mi = editor.focusBar;
@@ -693,7 +699,7 @@ function wireKeyboard() {
 // --- transport ------------------------------------------------------------
 
 function wirePlayback() {
-  $('#play').addEventListener('click', togglePlay);
+  $('#play').addEventListener('click', () => togglePlay());
 
   playback.onTick = (ms) => {
     if (ms === null) { editor.setPlayingIds([]); return; }
@@ -726,14 +732,14 @@ function frameAt(ms) {
   return best;
 }
 
-async function togglePlay() {
+async function togglePlay(fromMs = 0) {
   if (playback.playing) { playback.stop(); setPlayButton(false); return; }
   const timemap = editor.engraver.timemap || [];
   cursorFrames = buildCursorFrames(timemap);
   if (!playback.volume) { toast('Raise the volume in Sound'); return; }
   let scheduled;
   $('#play').disabled = true;
-  try { scheduled = await playback.play(history.score, timemap); }
+  try { scheduled = await playback.play(history.score, timemap, {fromMs}); }
   catch(err) {
     playback.stop(); setPlayButton(false);
     toast(err.name === 'AbortError' ? 'Stopped' : err.message+' Try Sound → Test sound.',4000);
@@ -806,6 +812,7 @@ function switchScore(next) {
   editor.armed = {dur:4,dots:0,accid:null,rest:false,chord:false};
   $('#panel').hidden = true;
   $('#menu-toggle').setAttribute('aria-expanded','false');
+  workspace?.closeKeys();
   replaceScore(next);
   sheet.scrollTo(0,0);
   window.showTab('notes');
@@ -853,6 +860,14 @@ function wireStudio() {
       button.onclick = () => switchScore(score);
       list.append(button);
     }
+    const search = $('#findscore');
+    search.value = '';
+    $('#nomatches').hidden = true;
+    search.oninput = () => {
+      const term = search.value.trim().toLowerCase();
+      for(const item of list.children) item.hidden = !item.firstChild.textContent.toLowerCase().includes(term);
+      $('#nomatches').hidden = !!list.querySelector('button:not([hidden])');
+    };
     $('#drafts').showModal();
   };
   window.addEventListener('pagehide',()=>{if(saveTimer) saveNow();});

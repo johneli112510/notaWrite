@@ -2,7 +2,7 @@
 // mutates the score directly.
 
 import {
-  makeNote, makeRest, makeChord, newId, findMeasure, findElement, fromDiatonicIndex,
+  makeNote, makeRest, makeChord, clefAt, newId, findMeasure, findElement, fromDiatonicIndex,
   sylAt, withSyl, verseCount,
   diatonicIndex, measureFill, makePartLike, elementDuration, barCapacity,
   roomInBar, findBarWithRoom, largestThatFits, CLEFS,
@@ -12,7 +12,7 @@ import { scoreToMei } from '../render/mei.js';
 import { Engraver, staffGeometry, toStaffSpace } from '../render/engraver.js';
 
 // Diatonic index of the bottom staff line for each clef.
-const CLEF_BOTTOM = { treble: 30, bass: 18, alto: 24 };
+const CLEF_BOTTOM = { treble: 30, treble8vb: 30, bass: 18, alto: 24, tenor: 22, percussion: 24 };
 const MIN_INDEX = 14;   // C2
 const MAX_INDEX = 49;   // B6
 
@@ -66,7 +66,7 @@ export class Editor {
   render() {
     const width = Math.max(320, this.container.clientWidth - 8);
     // Slightly smaller notation on a phone, full size on a tablet or desktop.
-    const scale = width < 560 ? 58 : width < 900 ? 64 : 68;
+    const scale = Math.round((width < 560 ? 58 : width < 900 ? 64 : 68) * (this.zoom || 1));
     this.engraver.setLayout({ width, scale, staves: this.score.parts.length });
 
     const mei = scoreToMei(this.score);
@@ -295,15 +295,15 @@ export class Editor {
     if (!found) return;
 
     const { part, measure, mi } = found;
-    const vi = Math.min(this.activeVoice, measure.voices.length - 1);
+    const vi = this.activeVoice;
+    if (vi > measure.voices.length) { this.onPlacement({blocked:'voice'}); return; }
     const voice = measure.voices[vi];
-    if (!voice) return;
 
     const geo = staffGeometry(staffEl);
     const point = toStaffSpace(staffEl, clientX, clientY);
     if (!geo || !point) return;
 
-    const base = CLEF_BOTTOM[part.clef] ?? CLEF_BOTTOM.treble;
+    const base = CLEF_BOTTOM[clefAt(part,mi)] ?? CLEF_BOTTOM.treble;
     const steps = Math.round((geo.bottomY - point.y) / geo.halfStep);
     const index = clamp(base + steps, MIN_INDEX, MAX_INDEX);
     const { pname, oct } = fromDiatonicIndex(index);
@@ -319,7 +319,7 @@ export class Editor {
       ? makeRest({ dur: this.armed.dur, dots: this.armed.dots })
       : makeNote({ pname, oct, accid: this.armed.accid, dur: this.armed.dur, dots: this.armed.dots });
 
-    const insertIndex = this.insertIndexForX(staffEl, voice, point.x);
+    const insertIndex = voice ? this.insertIndexForX(staffEl, voice, point.x) : 0;
 
     this.activePartId = part.id;
     const placed = this.placeElement(part, mi, vi, insertIndex, element);
@@ -781,7 +781,7 @@ export class Editor {
       const hit = findElement(this.score, this.selection);
       if (hit) return hit.mi;
     }
-    return this.focusedBar || 0;
+    return Math.min(this.focusedBar || 0,this.score.parts[0].measures.length-1);
   }
 
   setFocusBar(mi) {

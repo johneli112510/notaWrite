@@ -744,3 +744,66 @@ body:not(.is-writing) #tapmode,#pencil[aria-pressed=true] {color:var(--accent);b
 @media(max-width:760px){#export,.field--tempo {display:none}.modes .btn__label{display:inline}.sheet{padding:12px 8px}.bar--top .btn{padding:4px 8px;min-width:34px;width:auto}.bar--top,.workstrip{padding-inline:6px;gap:4px}.scoretools{flex:none}.modes .btn{padding-inline:7px}#title{font-size:14px}.tab{padding:10px}.btn{font-size:13px}.studio{padding:19px}#inkbar:not([hidden]){padding-inline:6px}}
 @media(max-width:420px){.bar--top .bar__group{gap:2px}.bar--top .btn{padding-inline:5px;min-width:30px}.modes .ico{display:none}}
 .studio .choice {display:block;width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;text-align:left;margin:8px 0;padding:10px}
+
+/* Notation and piano workspace */
+#scorelist button[hidden],#nextnote[hidden] {display:none}
+#location {display:inline-flex;color:var(--accent);font-size:13px}
+#location::after {content:'⌄';font-size:14px}
+#pianobutton[aria-expanded=true] {background:var(--accent);color:white}
+body:has(#pianobutton[aria-expanded=true]) #tapmode {background:transparent;box-shadow:none;color:var(--text-dim)}
+.contextbar,.readout,.contextactions,.keytools,.pair {display:flex;align-items:center;gap:8px}
+.contextbar {flex:none;background:white;padding:6px 16px;border-block:1px solid var(--line);font-size:13px}
+.contextactions {margin-left:auto;gap:4px}
+.contextbar .btn {min-height:36px;height:36px;font-size:13px;padding:0 11px}
+#playhere {border:0;color:var(--accent);margin-right:8px}
+#selectioninfo {max-width:25vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nextnote {color:#05685d;background:#e2f6f1;border:none}
+#beatcount {color:var(--text-dim);font-variant-numeric:tabular-nums}
+.gauge {width:84px;height:6px;border-radius:6px;background:#e0e9ed;overflow:hidden}
+#beatline {height:100%;display:block;background:#0b8c80;border-radius:6px}
+.bar--palette {box-shadow:none;border:0}
+.tabs {padding-top:0}
+.tab {padding-block:10px}
+.pad:has(.caption),.pal--durations .pad {flex-direction:column;gap:2px;width:52px;height:55px}
+.pad .caption,.pal--durations span {font:600 11px system-ui}
+[data-panel=notes] .pal:has([data-rest]) {order:-1}
+[data-panel=notes] .pal--durations {order:-2}
+.pad__dot {height:24px}
+.pal--fixed {bottom:calc(13px + env(safe-area-inset-bottom))}
+.toast {bottom:calc(164px + env(safe-area-inset-bottom))}
+#pianobox {background:#163247;padding:8px 14px 11px;flex:none;color:white}
+.keytools {margin:0 auto 8px;max-width:1160px;font-size:13px}
+.keytools button {border:0;background:transparent;border-radius:7px;color:white;cursor:pointer;font:600 13px system-ui;min-height:34px;min-width:36px;padding:0 12px}
+.pair {background:#25465d;border-radius:9px;padding:2px;gap:2px}
+.keytools button[aria-pressed=true] {background:#96f1d9;color:#0f4038}
+.keytools button:disabled {opacity:.35}
+.keytools button:hover:not([aria-pressed=true]) {background:#395c70}
+#keyhint {color:#d3e7ef;padding-left:6px}
+.keytools .pair:last-of-type {margin-left:auto}
+#ivories {display:flex;position:relative;height:clamp(84px,13vh,142px);gap:0;margin:auto;max-width:1160px;touch-action:none;user-select:none;-webkit-user-select:none}
+#ivories button {display:flex;align-items:flex-end;justify-content:center;cursor:pointer;border:1px solid #153248;padding:0 0 8px;font:600 13px system-ui;touch-action:none}
+#ivories .white {flex:1 1 0;background:linear-gradient(#e4ebee,#fff 40%);border-radius:5px 5px 8px 8px;box-shadow:inset 0 -4px #c7d5dd;color:#445b70}
+#ivories .black {position:absolute;z-index:1;transform:translateX(-50%);width:4%;height:61%;background:linear-gradient(#102333,#244052);box-shadow:inset 0 -5px #102331,0 4px 4px #152d4144;border-radius:0 0 6px 6px;color:#dce8ef;font-size:11px}
+#ivories button.pressed,#ivories button:active {background:#86e4ce;color:#092e2a;box-shadow:inset 0 -3px #38a791}
+@media(max-width:1000px){.scoretools #export {display:none}.workstrip {gap:4px}.modes .btn{padding-inline:9px}.scoretools .btn{padding-inline:7px}.gauge{width:52px}}
+@media(max-width:760px){
+ .contextbar {padding:4px 6px;gap:5px}.contextbar .btn{padding-inline:7px;font-size:12px}
+ .scoretools [data-action="add-bar"],.gauge,#keyhint {display:none}
+ .workstrip {flex-wrap:wrap}.modes .ico {display:none}.docname {flex:1 1 50px}
+ .readout {align-items:flex-start;flex-direction:column;gap:0;font-size:11px}
+ #selectioninfo{max-width:24vw}#playhere{margin:0}
+ #pianobox {padding:5px}.keytools{margin-bottom:5px;gap:2px}.keytools button {padding-inline:7px}
+ #ivories .black {font-size:0}#ivories button{font-size:10px}
+ .pad:has(.caption),.pal--durations .pad {width:44px;height:49px}
+}
+@media(max-width:580px){
+ .docname {flex-basis:100%}#title {max-width:100%;width:100%;height:26px}
+ #location {min-height:34px;height:34px}
+ .contextactions {gap:2px}#sizeReset{display:none}
+ #playhere{font-size:11px}.contextbar .btn{padding-inline:5px}
+ .bar--palette .tab {padding-block:8px}
+}
+@media(max-height:620px){
+ #ivories {height:64px}.keytools{margin-bottom:3px}
+ .sheet{padding-block:5px}.workstrip{padding-block:2px}
+}
