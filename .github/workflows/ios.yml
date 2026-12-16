@@ -4,10 +4,6 @@
 # compiled. A project that has only ever been syntax-parsed will surprise you
 # the first time it meets a real Xcode.
 #
-# This only runs when ios/ changes. The app loads the live site, so a change to
-# public/ reaches the installed app through a Cloudflare deploy - there is
-# nothing to rebuild here for it.
-#
 # Cost: macOS runners are free and unlimited on public repositories. On a
 # private repo they draw on the account's monthly minutes at ten times the rate
 # of Linux, so a private repo on the free plan gets roughly 200 macOS minutes.
@@ -31,7 +27,7 @@ name: iOS build
 #     - '.github/workflows/ios.yml'
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -41,10 +37,46 @@ on:
 
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  # Deliberately NOT cancel-in-progress. A cancelled run downloads as an empty
+  # log archive, which is indistinguishable from a run that never started -
+  # and that ambiguity costs more than the runner minutes it saves.
+  cancel-in-progress: false
 
 jobs:
+  # Seconds on a Linux runner, and it always produces logs. When the macOS job
+  # never starts - no runner, a queue, a cancelled run - this is the only thing
+  # that can tell you whether the repository actually holds the iOS project at
+  # all. `.github/` and `ios/` are easy to leave behind when files are copied
+  # by hand, and nothing else reports that.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What is in this repository
+        run: |
+          echo "ref: ${{ github.ref }}   event: ${{ github.event_name }}   run: ${{ github.run_number }}"
+          echo ""
+          echo "--- top level ---"
+          ls -la
+          echo ""
+          echo "--- ios/ ---"
+          ls -laR ios 2>/dev/null || echo "MISSING: there is no ios/ folder in this repo"
+          echo ""
+          echo "--- what the build needs ---"
+          for f in ios/project.yml ios/App/notaWriteApp.swift ios/App/WebHost.swift \
+                   ios/App/AudioSession.swift ios/App/ContentView.swift ios/App/Info.plist; do
+            if [ -f "$f" ]; then echo "ok      $f"; else echo "MISSING $f"; fi
+          done
+
+      - name: Check the project file parses
+        run: |
+          python3 -c "import sys, yaml; yaml.safe_load(open('ios/project.yml')); print('ios/project.yml parses')" \
+            || { echo "ios/project.yml is missing or not valid YAML"; exit 1; }
+
   build:
+    needs: preflight
     runs-on: macos-15
     timeout-minutes: 30
 
@@ -66,6 +98,7 @@ jobs:
       - name: Build and archive
         working-directory: ios
         run: |
+          # pipefail is already on, so the tee below cannot hide a failure.
           set -euo pipefail
           xcodebuild archive \
             -project notaWrite.xcodeproj \
@@ -79,7 +112,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            DEVELOPMENT_TEAM=""
+            DEVELOPMENT_TEAM="" 2>&1 | tee build-log.txt
 
       - name: Package an unsigned IPA
         working-directory: ios
@@ -98,6 +131,15 @@ jobs:
           path: ios/build/notaWrite-unsigned.ipa
           retention-days: 30
           if-no-files-found: error
+
+      - name: Keep the build log when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_number }}
+          path: ios/build-log.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Summary
         run: |

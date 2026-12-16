@@ -218,6 +218,29 @@ the version id in your Cloudflare deploy log.
 Each zip is named for the source build (`notaWrite-0.2.0-build1.zip`), so the
 file in your Downloads folder and the line in the app always agree.
 
+### When the Actions tab is not telling you anything
+
+**An empty log download.** If "Download logs" gives you a zip of about 22 bytes
+that unpacks to nothing, the run produced no job logs at all. That means one of:
+
+- the run was **cancelled** before any job wrote anything;
+- every job was **skipped**;
+- the run **never started a job** — usually no runner, or the workflow did not
+  apply to that push.
+
+It does not mean the build failed. A failed build has logs.
+
+The workflow now runs a short **preflight** job on a Linux runner before the
+macOS build. It always produces logs, and it lists what the repository actually
+contains. If the IPA is missing, open that job first — it answers the question
+the macOS job cannot when it never starts, namely whether `ios/` and
+`.github/` made it into the repo at all. Both are easy to leave behind: `.github`
+is a hidden folder and some file managers skip it silently.
+
+**No runs at all.** Check the branch. The workflow fires on pushes to `main` and
+to `master`; if your default branch is named something else, add it under
+`on: push: branches:` in `.github/workflows/ios.yml`.
+
 ### When you actually need a new IPA
 
 The workflow runs on every push, so there is always a fresh one waiting. But

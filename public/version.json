@@ -1,5 +1,5 @@
 {
   "version": "0.2.0",
-  "build": 5,
-  "notes": "Chords: drawn as stacked heads, or tapped on with Chord mode."
+  "build": 6,
+  "notes": "CI preflight job so a missing IPA always has a readable reason."
 }
