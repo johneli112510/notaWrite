@@ -17,10 +17,17 @@
 
 name: iOS build
 
+# When this runs:
+#   - automatically, when anything under ios/ changes
+#   - on demand, from Actions -> iOS build -> Run workflow
+#
+# It does NOT run for changes under public/, and that is deliberate: the app
+# loads the live site, so a web change reaches the installed app through a
+# Cloudflare deploy. Rebuilding the IPA for it would waste macOS minutes and
+# make you re-sign an app that has not changed.
 on:
   push:
     branches: [main]
-    tags: ['v*']
     paths:
       - 'ios/**'
       - '.github/workflows/ios.yml'
@@ -28,6 +35,11 @@ on:
     paths:
       - 'ios/**'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional: also publish a release with this tag, e.g. v0.1.0'
+        required: false
+        default: ''
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -82,26 +94,38 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: notaWrite-unsigned-ipa
+          # Numbered so successive builds are tellable apart in the list.
+          name: notaWrite-unsigned-ipa-${{ github.run_number }}
           path: ios/build/notaWrite-unsigned.ipa
           retention-days: 30
           if-no-files-found: error
 
+      - name: Summary
+        run: |
+          {
+            echo "### notaWrite IPA built"
+            echo ""
+            echo "Download **notaWrite-unsigned-ipa-${{ github.run_number }}** from the Artifacts box below."
+            echo ""
+            echo "It is unsigned. Sign it with Sideloadly on Windows before it will install."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: notaWrite-unsigned-ipa
+          name: notaWrite-unsigned-ipa-${{ github.run_number }}
 
-      - name: Attach the IPA to the release
+      - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag }}
           files: notaWrite-unsigned.ipa
           body: |
             Unsigned build. It will not install until it is signed —
-            see INSTALL.md for the two ways to do that.
+            see INSTALL.md for how.

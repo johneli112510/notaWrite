@@ -226,6 +226,7 @@ export class InkCanvas {
 
     const editor = this.editor;
     const history = editor.history;
+    void history;
 
     switch (result.kind) {
       case 'note': {
@@ -233,18 +234,20 @@ export class InkCanvas {
           pname: result.pname, oct: result.oct, accid: result.accid,
           dur: result.dur, dots: result.dots,
         });
-        history.do({
-          type: 'insertElement', partId: result.part.id, mi: result.mi,
-          vi: result.vi, index: result.index, element,
-        });
+        // The editor owns the bar-capacity rule, so drawn notes obey it too.
+        const placed = editor.placeElement(result.part, result.mi, result.vi, result.index, element);
+        if (!placed) { this.onResult({ ok: false, message: 'no room for that note' }); break; }
+
         editor.activePartId = result.part.id;
         editor.selection = element.id;
         editor.render();
         this.remember(strokes, 'note', element.id);
+
+        const where = placed.spilled ? ` · moved to bar ${placed.mi + 1}` : '';
+        const fixed = result.corrected ? ' · shortened to fit' : '';
         this.onResult({
           ok: true,
-          message: `${result.pname.toUpperCase()}${result.oct}`
-            + `${result.corrected ? ' · shortened to fit the bar' : ''}`,
+          message: `${result.pname.toUpperCase()}${result.oct}${fixed}${where}`,
           confidence: result.confidence,
         });
         break;
@@ -252,14 +255,17 @@ export class InkCanvas {
 
       case 'rest': {
         const element = makeRest({ dur: result.dur, dots: result.dots });
-        history.do({
-          type: 'insertElement', partId: result.part.id, mi: result.mi,
-          vi: result.vi, index: result.index, element,
-        });
+        const placed = editor.placeElement(result.part, result.mi, result.vi, result.index, element);
+        if (!placed) { this.onResult({ ok: false, message: 'no room for that rest' }); break; }
+
         editor.selection = element.id;
         editor.render();
         this.remember(strokes, 'rest', element.id);
-        this.onResult({ ok: true, message: 'Rest', confidence: result.confidence });
+        this.onResult({
+          ok: true,
+          message: placed.spilled ? `Rest · moved to bar ${placed.mi + 1}` : 'Rest',
+          confidence: result.confidence,
+        });
         break;
       }
 

@@ -209,6 +209,44 @@ export function measureFill(score, part, mi) {
   return worst || { state: 'short', filled: Rational.zero(), capacity };
 }
 
+// --- capacity -------------------------------------------------------------
+
+export function barCapacity(score, part, mi) {
+  const { count, unit } = meterAt(score, part, mi);
+  return meterToRational(count, unit);
+}
+
+/// How much of a bar is still unwritten, in one voice.
+export function roomInBar(score, part, mi, vi) {
+  const measure = part.measures[mi];
+  const voice = measure && measure.voices[vi];
+  if (!voice) return Rational.zero();
+  const room = barCapacity(score, part, mi).sub(voiceDuration(voice));
+  return room.num > 0 ? room : Rational.zero();
+}
+
+/// The first bar from `mi` onward with room for `needed`, or -1 if the score
+/// runs out. Used to spill writing into the next bar rather than overfilling
+/// this one.
+export function findBarWithRoom(score, part, mi, vi, needed) {
+  for (let i = Math.max(0, mi); i < part.measures.length; i++) {
+    if (roomInBar(score, part, i, vi).gte(needed)) return i;
+  }
+  return -1;
+}
+
+/// The longest note value not exceeding `room`, as a plain written duration.
+/// Returns null when even a sixty-fourth will not fit.
+export function largestThatFits(room, dots = 0) {
+  for (const dur of [1, 2, 4, 8, 16, 32, 64]) {
+    if (durationToRational(dur, dots).lte(room)) return { dur, dots };
+  }
+  for (const dur of [1, 2, 4, 8, 16, 32, 64]) {
+    if (durationToRational(dur, 0).lte(room)) return { dur, dots: 0 };
+  }
+  return null;
+}
+
 // --- pitch helpers --------------------------------------------------------
 
 const STEP_SEMITONES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };

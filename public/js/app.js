@@ -43,6 +43,15 @@ async function boot() {
 
   history.onChange(() => { saveLocalSoon(); syncChrome(); });
 
+  // The editor enforces the bar length; this is how it tells the person.
+  editor.onPlacement = (info) => {
+    if (!info) return;
+    if (info.blocked === 'dot') toast('A dot would overflow the bar', 2200);
+    else if (info.clamped) toast(`Bar was full — shortened to fit`, 2200);
+    else if (info.added) toast('Bar was full — added a bar', 2000);
+    else if (info.spilled) toast(`Bar was full — moved to bar ${info.bar}`, 2000);
+  };
+
   buildDurationPads();
   buildStavePickers();
   wireChrome();

@@ -34,8 +34,10 @@ phase 4 and is not here yet, by design — see *What comes next*.
   ties, dots and meter changes are resolved before audio sees them. Each staff
   plays with its own timbre, and transposing instruments sound where they should
   while staying written as the player reads them.
-- **Bar checking.** A bar that overflows its time signature is marked; an empty
-  bar you have not written in yet is left alone.
+- **Bars cannot overflow.** A 4/4 bar holds four beats and no more, whether you
+  tap, draw or paste. When a bar is full the note flows into the next one, and a
+  new bar appears if the score runs out. Changing a note's value, or dotting it,
+  is held to the same rule.
 - **MusicXML in and out** — the format your OMR server speaks.
 - **MEI and MIDI export.**
 - **Offline.** Everything including the engraver is served from your own origin

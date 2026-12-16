@@ -3,8 +3,10 @@
 
 import {
   makeNote, makeRest, findMeasure, findElement, fromDiatonicIndex,
-  diatonicIndex, measureFill, makePartLike, CLEFS,
+  diatonicIndex, measureFill, makePartLike, elementDuration, barCapacity,
+  roomInBar, findBarWithRoom, largestThatFits, CLEFS,
 } from '../model/score.js';
+import { durationToRational } from '../model/rational.js';
 import { scoreToMei } from '../render/mei.js';
 import { Engraver, staffGeometry, toStaffSpace } from '../render/engraver.js';
 
@@ -215,12 +217,18 @@ export class Editor {
     const insertIndex = this.insertIndexForX(staffEl, voice, point.x);
 
     this.activePartId = part.id;
-    this.history.do({
-      type: 'insertElement', partId: part.id, mi, vi, index: insertIndex, element,
-    });
+    const placed = this.placeElement(part, mi, vi, insertIndex, element);
+    if (!placed) return;
+
     this.selection = element.id;
     this.render();
+    if (placed.spilled) {
+      this.onPlacement({ spilled: true, added: placed.added, bar: placed.mi + 1 });
+    }
   }
+
+  /// Overridden by the app so it can say when a note moved to the next bar.
+  onPlacement() {}
 
   // Where in the voice the click lands, judged against what is already drawn.
   insertIndexForX(staffEl, voice, x) {
@@ -236,6 +244,52 @@ export class Editor {
     }
     return voice.elements.length;
   }
+
+  // --- placing -----------------------------------------------------------
+
+  /// The one way anything enters the score. A bar is never allowed past its
+  /// time signature: when there is no room the note flows into the next bar,
+  /// and a new bar is made if the score runs out. A value longer than a whole
+  /// bar is clipped to the bar, because there is nowhere else for it to go.
+  placeElement(part, mi, vi, index, element) {
+    const capacity = barCapacity(this.score, part, mi);
+
+    if (elementDuration(element).gt(capacity)) {
+      const fit = largestThatFits(capacity, element.dots || 0);
+      if (!fit) return null;
+      element.dur = fit.dur;
+      element.dots = fit.dots;
+    }
+
+    const needed = elementDuration(element);
+    const targetMi = findBarWithRoom(this.score, part, mi, vi, needed);
+
+    if (targetMi === -1) {
+      // Nothing downstream has room, so the score grows by one bar. Both ops
+      // are one undo step; indices are worked out before either applies.
+      const newMi = part.measures.length;
+      this.history.transact(() => {
+        this.history.do({ type: 'insertMeasure', index: newMi });
+        this.history.do({
+          type: 'insertElement', partId: part.id, mi: newMi, vi: 0, index: 0, element,
+        });
+      });
+      return { mi: newMi, vi: 0, index: 0, spilled: true, added: true };
+    }
+
+    const spilled = targetMi !== mi;
+    const targetIndex = spilled
+      ? part.measures[targetMi].voices[vi].elements.length
+      : index;
+
+    this.history.do({
+      type: 'insertElement', partId: part.id, mi: targetMi, vi, index: targetIndex, element,
+    });
+    return { mi: targetMi, vi, index: targetIndex, spilled, added: false };
+  }
+
+  /// What a bar still has room for, used by the palette to stay honest.
+  roomHere(part, mi, vi) { return roomInBar(this.score, part, mi, vi); }
 
   // --- selection ---------------------------------------------------------
 
@@ -300,19 +354,34 @@ export class Editor {
 
   setDuration(dur) {
     this.armed.dur = dur;
-    this.withSelected(({ element }) => {
-      this.reportCorrection(element.id, `duration:${dur}`);
-      this.history.do({ type: 'patchElement', elementId: element.id, patch: { dur } });
+    this.withSelected(({ element, part, mi, vi }) => {
+      // Room in the bar as it would be with this note taken out of it.
+      const room = roomInBar(this.score, part, mi, vi).add(elementDuration(element));
+      let next = dur;
+      if (durationToRational(dur, element.dots || 0).gt(room)) {
+        const fit = largestThatFits(room, element.dots || 0);
+        if (!fit) return;
+        next = fit.dur;
+        this.onPlacement({ clamped: true, dur: next });
+      }
+      this.reportCorrection(element.id, `duration:${next}`);
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { dur: next } });
     });
     this.onStateChange(this);
   }
 
   toggleDot() {
     this.armed.dots = this.armed.dots ? 0 : 1;
-    this.withSelected(({ element }) => {
-      this.history.do({
-        type: 'patchElement', elementId: element.id, patch: { dots: element.dots ? 0 : 1 },
-      });
+    this.withSelected(({ element, part, mi, vi }) => {
+      const dots = element.dots ? 0 : 1;
+      if (dots) {
+        const room = roomInBar(this.score, part, mi, vi).add(elementDuration(element));
+        if (durationToRational(element.dur, 1).gt(room)) {
+          this.onPlacement({ blocked: 'dot' });
+          return;
+        }
+      }
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { dots } });
     });
     this.onStateChange(this);
   }
@@ -377,11 +446,11 @@ export class Editor {
     else { mi = part.measures.length - 1; index = part.measures[mi].voices[this.activeVoice].elements.length; }
 
     const element = makeRest({ dur: this.armed.dur, dots: this.armed.dots });
-    this.history.do({
-      type: 'insertElement', partId: part.id, mi, vi: this.activeVoice, index, element,
-    });
+    const placed = this.placeElement(part, mi, this.activeVoice, index, element);
+    if (!placed) return;
     this.selection = element.id;
     this.render();
+    if (placed.spilled) this.onPlacement({ spilled: true, added: placed.added, bar: placed.mi + 1 });
   }
 
   addMeasure() {

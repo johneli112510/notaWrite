@@ -186,21 +186,28 @@ static let siteURL = URL(string: "https://notawrite.johneli112510.workers.dev")!
 
 ### Getting the IPA from GitHub
 
-The workflow runs when anything under `ios/` changes, or on demand.
+1. Open the **Actions** tab on your repo.
+2. Pick **iOS build** in the left sidebar.
+3. Press **Run workflow** → **Run workflow**.
+4. Wait 5–10 minutes. macOS runners are slow to start.
+5. Open the finished run and scroll to **Artifacts**.
+6. Download `notaWrite-unsigned-ipa-<number>`. The `.ipa` is inside the zip.
 
-1. Push the repo to GitHub.
-2. Open the **Actions** tab. A run called **iOS build** starts.
-3. Wait 5–10 minutes. macOS runners are slow to start.
-4. Open the finished run and scroll to **Artifacts**.
-5. Download `notaWrite-unsigned-ipa`. The `.ipa` is inside the zip.
+To publish a release at the same time, put a tag such as `v0.1.0` in the
+**release_tag** box when you press Run workflow.
 
-To run it without changing anything, use **Actions → iOS build → Run workflow**.
+### Why a web change does not build a new IPA
 
-Tagging a release also attaches the IPA to it:
+The build only runs by itself when something under `ios/` changes. That is on
+purpose, and it is worth being clear about:
 
-```bash
-git tag v0.1.0 && git push --tags
-```
+**The app loads your live site, so it already has your latest work.** Edit
+`public/`, push, Cloudflare deploys, and the installed app shows the change on
+its next launch. There is no new IPA to fetch and nothing to re-sign.
+
+You need a fresh IPA only when the native shell itself changes — the Swift in
+`ios/`, the app icon, the bundle name. That is rare. Any other time, **Run
+workflow** gives you one on demand.
 
 ### Installing it from Windows
 
