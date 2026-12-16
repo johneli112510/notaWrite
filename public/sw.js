@@ -6,7 +6,7 @@
 // the network is gone - otherwise a redeploy would leave people on a stale app
 // until someone remembered to bump a version string by hand.
 
-const VERSION = 'notawrite-v2';
+const VERSION = 'notawrite-v3';
 const APP_CACHE = `${VERSION}-app`;
 const BIG_CACHE = `${VERSION}-static`;
 
@@ -14,6 +14,7 @@ const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js',
   './js/model/rational.js', './js/model/score.js', './js/model/ops.js', './js/model/history.js',
+  './js/model/templates.js',
   './js/render/mei.js', './js/render/engraver.js', './js/render/musicxml.js',
   './js/ui/editor.js', './js/audio/playback.js',
 ];

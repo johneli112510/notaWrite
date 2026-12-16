@@ -85,19 +85,22 @@
     </label>
 
     <label class="field">
-      <span class="field__label">Clef</span>
-      <select id="clef">
-        <option value="treble" selected>Treble</option>
-        <option value="bass">Bass</option>
-        <option value="alto">Alto</option>
-      </select>
-    </label>
-
-    <label class="field">
       <span class="field__label">Composer</span>
       <input id="composer" type="text" placeholder="optional" spellcheck="false">
     </label>
   </div>
+
+  <section class="staves">
+    <div class="staves__head">
+      <h2 class="staves__title">Staves</h2>
+      <div class="staves__add">
+        <select id="instrument" aria-label="Instrument to add"></select>
+        <button class="btn" data-action="add-staff">Add staff</button>
+      </div>
+    </div>
+    <ul id="stave-list" class="stave-list"></ul>
+    <p class="staves__hint">The highlighted staff is where new notes go. Tap any staff in the score to switch.</p>
+  </section>
 
   <div class="panel__actions">
     <button class="btn" data-action="add-bar">Add bar</button>
@@ -110,7 +113,9 @@
     <span class="panel__sep"></span>
     <button class="btn" data-action="save-cloud">Save to cloud</button>
     <button class="btn" data-action="open-cloud">Open…</button>
-    <button class="btn btn--quiet" data-action="new">New score</button>
+    <span class="panel__sep"></span>
+    <select id="template" aria-label="Score template"></select>
+    <button class="btn btn--quiet" data-action="new">New from template</button>
   </div>
   <input id="file" type="file" accept=".xml,.musicxml,.mxl,text/xml,application/xml" hidden>
 </aside>

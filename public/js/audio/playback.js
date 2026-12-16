@@ -9,6 +9,35 @@ import { midiOf } from '../model/score.js';
 const A4 = 440;
 export function midiToHz(midi) { return A4 * Math.pow(2, (midi - 69) / 12); }
 
+// Rough timbres, enough to tell a soprano line from a trombone line while
+// drafting. Each is a handful of partials plus an envelope - the shape the
+// sampler will replace, not a claim to realism.
+//
+// sustain: how much of the peak is held (1 = organ, low = plucked)
+// bright:  lowpass cutoff as a multiple of the fundamental
+export const INSTRUMENTS = {
+  voice:   { attack: 0.055, sustain: 0.78, release: 0.30, bright: 5,
+             partials: [[1, 1, 'triangle'], [2, 0.34, 'sine'], [3, 0.17, 'sine'], [4, 0.07, 'sine']] },
+  piano:   { attack: 0.004, sustain: 0.30, release: 0.45, bright: 7,
+             partials: [[1, 1, 'triangle'], [2, 0.30, 'sine'], [3, 0.12, 'sine'], [4.01, 0.05, 'sine']] },
+  organ:   { attack: 0.02, sustain: 1.0, release: 0.12, bright: 8,
+             partials: [[1, 1, 'sine'], [2, 0.55, 'sine'], [3, 0.3, 'sine'], [4, 0.22, 'sine'], [8, 0.1, 'sine']] },
+  strings: { attack: 0.09, sustain: 0.9, release: 0.35, bright: 4,
+             partials: [[1, 1, 'sawtooth'], [2, 0.16, 'sine'], [3, 0.08, 'sine']] },
+  winds:   { attack: 0.045, sustain: 0.88, release: 0.22, bright: 5,
+             partials: [[1, 1, 'sine'], [2, 0.12, 'sine'], [3, 0.26, 'sine'], [5, 0.06, 'sine']] },
+  brass:   { attack: 0.035, sustain: 0.85, release: 0.26, bright: 6,
+             partials: [[1, 1, 'sawtooth'], [2, 0.3, 'sine'], [3, 0.18, 'sine']] },
+  guitar:  { attack: 0.005, sustain: 0.22, release: 0.5, bright: 6,
+             partials: [[1, 1, 'triangle'], [2, 0.22, 'sine'], [3, 0.1, 'sine'], [5, 0.04, 'sine']] },
+  perc:    { attack: 0.002, sustain: 0.08, release: 0.3, bright: 9,
+             partials: [[1, 1, 'square'], [2.7, 0.4, 'square'], [5.3, 0.2, 'sine']] },
+};
+
+export function instrumentFor(sound) {
+  return INSTRUMENTS[sound] || INSTRUMENTS.piano;
+}
+
 export class Playback {
   constructor() {
     this.ctx = null;
@@ -46,43 +75,39 @@ export class Playback {
     return this.ctx;
   }
 
-  // One sounding note. Replace the body to move to sampled instruments.
-  voice(midi, startAt, durSec, velocity = 0.8) {
+  // One sounding note. Replace the body to move to sampled instruments: the
+  // signature stays the same, so nothing else has to change.
+  voice(midi, startAt, durSec, velocity = 0.8, sound = 'piano') {
     const ctx = this.ctx;
+    const spec = instrumentFor(sound);
     const freq = midiToHz(midi);
+
     const gain = ctx.createGain();
     const peak = Math.min(0.26, 0.3 * velocity);
-    const attack = 0.012;
-    const release = Math.min(0.5, Math.max(0.12, durSec * 0.45));
+    const release = Math.min(0.6, Math.max(0.1, spec.release));
 
     gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.exponentialRampToValueAtTime(peak, startAt + attack);
-    gain.gain.setTargetAtTime(peak * 0.62, startAt + attack, 0.22);
+    gain.gain.exponentialRampToValueAtTime(peak, startAt + spec.attack);
+    gain.gain.setTargetAtTime(peak * spec.sustain, startAt + spec.attack, 0.22);
     gain.gain.setTargetAtTime(0.0001, startAt + durSec, release / 4);
 
     const stopAt = startAt + durSec + release;
-    const partials = [
-      { ratio: 1, level: 1, type: 'triangle' },
-      { ratio: 2, level: 0.22, type: 'sine' },
-      { ratio: 3, level: 0.09, type: 'sine' },
-      { ratio: 4.01, level: 0.04, type: 'sine' },
-    ];
 
-    for (const p of partials) {
+    for (const [ratio, level, type] of spec.partials) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = p.type;
-      osc.frequency.value = freq * p.ratio;
-      g.gain.value = p.level;
+      osc.type = type;
+      osc.frequency.value = freq * ratio;
+      g.gain.value = level;
       osc.connect(g); g.connect(gain);
       osc.start(startAt);
       osc.stop(stopAt);
-      this.nodes.push(osc);
+      this.nodes.push(osc, g);
     }
 
     const tone = ctx.createBiquadFilter();
     tone.type = 'lowpass';
-    tone.frequency.setValueAtTime(Math.min(9000, freq * 7), startAt);
+    tone.frequency.setValueAtTime(Math.min(11000, freq * spec.bright), startAt);
     gain.connect(tone);
     tone.connect(this.master);
     this.nodes.push(gain, tone);
@@ -93,14 +118,18 @@ export class Playback {
     await this.unlock();
     this.stop(true);
 
+    // Each id remembers the part it came from, so the right timbre and the
+    // right transposition follow it to the sampler.
     const byId = new Map();
     for (const part of score.parts) {
       for (const measure of part.measures) {
         for (const voice of measure.voices) {
           for (const el of voice.elements) {
-            byId.set(el.id, el);
+            byId.set(el.id, { el, part });
             // A chord is reported by Verovio one notehead at a time.
-            if (el.kind === 'chord') for (const n of el.notes) byId.set(n.id, { ...n, kind: 'note' });
+            if (el.kind === 'chord') {
+              for (const n of el.notes) byId.set(n.id, { el: { ...n, kind: 'note' }, part });
+            }
           }
         }
       }
@@ -128,17 +157,24 @@ export class Playback {
 
     for (const ev of events) {
       if (ev.end <= fromMs) continue;
-      const el = byId.get(ev.id);
-      if (!el) continue;
+      const hit = byId.get(ev.id);
+      if (!hit) continue;
 
+      const { el, part } = hit;
       const startSec = now + Math.max(0, ev.start - fromMs) / 1000;
       const durSec = Math.max(0.05, (ev.end - ev.start) / 1000);
+      // A transposing instrument is written in one key and sounds in another.
+      const shift = part.transpose || 0;
+      const sound = part.sound || 'piano';
 
       if (el.kind === 'note') {
-        this.voice(midiOf(el, keySig), startSec, durSec);
+        this.voice(midiOf(el, keySig) + shift, startSec, durSec, 0.8, sound);
         scheduled++;
       } else if (el.kind === 'chord') {
-        for (const n of el.notes) { this.voice(midiOf(n, keySig), startSec, durSec, 0.68); scheduled++; }
+        for (const n of el.notes) {
+          this.voice(midiOf(n, keySig) + shift, startSec, durSec, 0.68, sound);
+          scheduled++;
+        }
       }
     }
 

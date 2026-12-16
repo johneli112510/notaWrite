@@ -281,6 +281,9 @@ Open the app and run through this. It takes a minute.
 - [ ] `↑` and `↓` move the selected note by step.
 - [ ] **Play** sounds the notes and highlights them in amber as they pass.
 - [ ] **Score settings → Export MusicXML** downloads a file.
+- [ ] **Score settings** lists the staves, and **Add staff** adds one.
+- [ ] **New from template** → *SATB with accompaniment* gives six staves,
+      bracketed for the voices and braced for the piano.
 - [ ] Reloading the page brings the score back.
 - [ ] Turning off Wi-Fi and reloading still opens the app.
 

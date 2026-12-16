@@ -15,9 +15,24 @@ export const ACCIDENTALS = [null, 's', 'f', 'n', 'ss', 'ff'];
 
 export const CLEFS = {
   treble: { shape: 'G', line: 2, label: 'Treble' },
+  treble8vb: { shape: 'G', line: 2, dis: 8, disPlace: 'below', label: 'Treble 8vb' },
   bass: { shape: 'F', line: 4, label: 'Bass' },
   alto: { shape: 'C', line: 3, label: 'Alto' },
+  tenor: { shape: 'C', line: 4, label: 'Tenor' },
+  percussion: { shape: 'perc', line: 3, label: 'Percussion' },
 };
+
+// How a run of staves is joined at the left edge.
+// brace = one player on two staves (piano, harp); bracket = a family (SATB, strings).
+export const GROUP_SYMBOLS = {
+  brace: { symbol: 'brace', barThru: true, label: 'Brace' },
+  bracket: { symbol: 'bracket', barThru: false, label: 'Bracket' },
+  none: { symbol: null, barThru: false, label: 'None' },
+};
+
+export function makeGroup({ label = '', symbol = 'bracket' } = {}) {
+  return { id: newId('g'), label, symbol };
+}
 
 // --- construction ---------------------------------------------------------
 
@@ -58,21 +73,62 @@ export function makeMeasure({ voices = null } = {}) {
   return { id: newId('m'), meter: null, keySig: null, voices: voices || [makeVoice(1, [])] };
 }
 
-export function makePart({ name = 'Piano', abbr = 'Pno.', clef = 'treble', sound = 'piano', measures = 4 } = {}) {
+export function makePart({
+  name = 'Piano',
+  abbr = 'Pno.',
+  clef = 'treble',
+  sound = 'piano',
+  groupId = null,
+  // Semitones from written to sounding pitch. A B-flat clarinet is -2: the
+  // player reads C and a B-flat comes out. Notation stays as written; only
+  // playback shifts.
+  transpose = 0,
+  measures = 4,
+} = {}) {
   return {
-    id: newId('p'), name, abbr, clef, sound,
+    id: newId('p'), name, abbr, clef, sound, groupId, transpose,
     measures: Array.from({ length: measures }, () => makeMeasure()),
   };
 }
 
-export function makeScore({ title = 'Untitled', composer = '', parts = null } = {}) {
+export function makeScore({ title = 'Untitled', composer = '', parts = null, groups = null } = {}) {
   return {
     id: newId('s'),
     title,
     composer,
     scoreDef: { meterCount: 4, meterUnit: 4, keySig: 0, tempo: 96 },
+    groups: groups || [],
     parts: parts || [makePart({})],
   };
+}
+
+// Parts that sit next to each other and share a group are braced or bracketed
+// together. Returns runs in score order, so the engraver can nest them.
+export function staffRuns(score) {
+  const runs = [];
+  for (const part of score.parts) {
+    const last = runs[runs.length - 1];
+    if (last && last.groupId && last.groupId === part.groupId) {
+      last.parts.push(part);
+    } else {
+      runs.push({ groupId: part.groupId || null, parts: [part] });
+    }
+  }
+  return runs.map((run) => ({
+    ...run,
+    group: run.groupId ? (score.groups || []).find((g) => g.id === run.groupId) || null : null,
+  }));
+}
+
+// How many bars the score has, taken from the longest part.
+export function measureCount(score) {
+  return Math.max(1, ...score.parts.map((p) => p.measures.length));
+}
+
+// A new part has to start with the same number of bars as everything else,
+// or the staves come out ragged.
+export function makePartLike(score, options = {}) {
+  return makePart({ ...options, measures: measureCount(score) });
 }
 
 // --- traversal ------------------------------------------------------------

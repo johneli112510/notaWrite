@@ -181,6 +181,21 @@ export const handlers = {
     invert(score, op) { return { type: 'removePart', index: op.index }; },
   },
 
+  movePart: {
+    apply(score, op) {
+      const [part] = score.parts.splice(op.from, 1);
+      if (part) score.parts.splice(op.to, 0, part);
+    },
+    invert(score, op) { return { type: 'movePart', from: op.to, to: op.from }; },
+  },
+
+  setGroups: {
+    apply(score, op) { score.groups = op.groups; },
+    invert(score, op) {
+      return { type: 'setGroups', groups: JSON.parse(JSON.stringify(score.groups || [])) };
+    },
+  },
+
   removePart: {
     apply(score, op) { score.parts.splice(op.index, 1); },
     invert(score, op) {

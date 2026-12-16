@@ -2,8 +2,7 @@
 // Every note carries its model id as xml:id, which is how a click on the
 // rendered SVG finds its way back to the object that drew it.
 
-import { meterAt } from '../model/score.js';
-import { CLEFS } from '../model/score.js';
+import { meterAt, CLEFS, GROUP_SYMBOLS, staffRuns } from '../model/score.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[<>&"']/g, (c) => (
@@ -74,18 +73,54 @@ function measureXml(score, mi) {
   return `${pre}<measure xml:id="${esc(first ? first.id : `m${mi}`)}" n="${mi + 1}">${staves}</measure>`;
 }
 
+function staffDefXml(part, index) {
+  const clef = CLEFS[part.clef] || CLEFS.treble;
+  const bits = [
+    `xml:id="${esc(part.id)}"`,
+    `n="${index + 1}"`,
+    'lines="5"',
+    `clef.shape="${clef.shape}"`,
+    `clef.line="${clef.line}"`,
+  ];
+  // An octave clef (tenor voice reading treble) is a transposition of the
+  // written staff, not of the sound.
+  if (clef.dis) {
+    bits.push(`clef.dis="${clef.dis}"`);
+    bits.push(`clef.dis.place="${clef.disPlace || 'below'}"`);
+  }
+  return `<staffDef ${bits.join(' ')}>`
+    + `<label>${esc(part.name)}</label>`
+    + `<labelAbbr>${esc(part.abbr || '')}</labelAbbr>`
+    + `</staffDef>`;
+}
+
+/// Parts sharing a group are nested inside their own staffGrp, which is what
+/// draws the brace on a piano and the bracket down a choir.
+function staffGroupsXml(score) {
+  let n = 0;
+  const runs = staffRuns(score);
+
+  return runs.map((run) => {
+    const defs = run.parts.map((part) => staffDefXml(part, n++)).join('');
+
+    if (!run.group || run.parts.length === 0) return defs;
+
+    const style = GROUP_SYMBOLS[run.group.symbol] || GROUP_SYMBOLS.bracket;
+    if (!style.symbol) return defs;
+
+    // A group label is centred on the group, which lands on top of a staff
+    // name when the staves are also named. So it is only used where the staves
+    // have no names of their own - a braced piano, where the brace is the name.
+    const named = run.parts.some((part) => (part.name || '').trim());
+    const label = run.group.label && !named ? `<label>${esc(run.group.label)}</label>` : '';
+    return `<staffGrp symbol="${style.symbol}" bar.thru="${style.barThru}">${label}${defs}</staffGrp>`;
+  }).join('');
+}
+
 export function scoreToMei(score) {
   const { meterCount, meterUnit, keySig, tempo } = score.scoreDef;
 
-  const staffDefs = score.parts.map((part, i) => {
-    const clef = CLEFS[part.clef] || CLEFS.treble;
-    return `<staffDef xml:id="${esc(part.id)}" n="${i + 1}" lines="5" `
-      + `clef.shape="${clef.shape}" clef.line="${clef.line}">`
-      + `<label>${esc(part.name)}</label>`
-      + `<labelAbbr>${esc(part.abbr || '')}</labelAbbr>`
-      + `</staffDef>`;
-  }).join('');
-
+  const staffGrp = staffGroupsXml(score);
   const barCount = Math.max(...score.parts.map((p) => p.measures.length));
   const measures = Array.from({ length: barCount }, (_, mi) => measureXml(score, mi)).join('');
 
@@ -105,7 +140,7 @@ export function scoreToMei(score) {
       <mdiv>
         <score>
           <scoreDef meter.count="${meterCount}" meter.unit="${meterUnit}" key.sig="${keySigAttr(keySig)}" midi.bpm="${tempo}">
-            <staffGrp${score.parts.length > 1 ? ' symbol="bracket" bar.thru="false"' : ''}>${staffDefs}</staffGrp>
+            <staffGrp>${staffGrp}</staffGrp>
           </scoreDef>
           <section>${measures}</section>
         </score>

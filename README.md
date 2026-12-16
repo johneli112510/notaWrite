@@ -12,6 +12,12 @@ phase 4 and is not here yet, by design — see *What comes next*.
 
 ## What works today
 
+- **Multi-staff scores.** Nine templates, from a single staff to a twelve-staff
+  orchestra, including SATB with braced piano accompaniment. Staves are
+  bracketed by family and braced where one player reads two staves.
+- **Add or remove staves while composing.** Nineteen instrument presets, each
+  with the right clef, timbre and transposition. The staff you are writing on is
+  highlighted; tap any staff in the score to switch to it.
 - **Tap entry.** Tap anywhere on a staff to place a note at that pitch, including
   three ledger lines above and below. Tap an existing note to select it.
 - **Real engraving.** Verovio handles beaming, spacing, collision avoidance and
@@ -21,7 +27,9 @@ phase 4 and is not here yet, by design — see *What comes next*.
 - **Undo and redo** over an operation log, not snapshots — the same log that will
   carry sync and, later, a replayable writing history.
 - **Playback** with a moving highlight, driven by Verovio's own timemap, so tempo,
-  ties, dots and meter changes are resolved before audio sees them.
+  ties, dots and meter changes are resolved before audio sees them. Each staff
+  plays with its own timbre, and transposing instruments sound where they should
+  while staying written as the player reads them.
 - **Bar checking.** A bar that overflows its time signature is marked; an empty
   bar you have not written in yet is left alone.
 - **MusicXML in and out** — the format your OMR server speaks.
@@ -81,6 +89,7 @@ public/
     model/
       rational.js        exact fractions for durations
       score.js           the score graph - the single source of truth
+      templates.js       starting scores and instrument presets
       ops.js             every mutation, with its own inverse
       history.js         undo and redo over the op log
     render/
@@ -113,7 +122,7 @@ understand notation. That is what keeps deployment to one command.
 | 3 | Sync and offline | an edit survives a reload on a second device |
 | 4 | Handwriting | 80% symbol accuracy on your own hand |
 | 5 | Import and export | OMR server wired to PDF import |
-| 6 | Score craft | parts, multi-voice, page layout, share links |
+| 6 | Score craft | ~~multi-staff~~ done; parts extraction, multi-voice, page layout |
 
 **Phase 2 finish.** `playback.js` has one function, `voice()`, that makes a sound.
 Replacing its body with a sampler is the whole job; nothing else moves. Use

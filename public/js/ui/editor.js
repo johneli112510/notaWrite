@@ -3,7 +3,7 @@
 
 import {
   makeNote, makeRest, findMeasure, findElement, fromDiatonicIndex,
-  diatonicIndex, measureFill, CLEFS,
+  diatonicIndex, measureFill, makePartLike, CLEFS,
 } from '../model/score.js';
 import { scoreToMei } from '../render/mei.js';
 import { Engraver, staffGeometry, toStaffSpace } from '../render/engraver.js';
@@ -53,7 +53,7 @@ export class Editor {
     const width = Math.max(320, this.container.clientWidth - 8);
     // Slightly smaller notation on a phone, full size on a tablet or desktop.
     const scale = width < 560 ? 58 : width < 900 ? 64 : 68;
-    this.engraver.setLayout({ width, scale });
+    this.engraver.setLayout({ width, scale, staves: this.score.parts.length });
 
     const mei = scoreToMei(this.score);
     this.lastMei = mei;
@@ -398,6 +398,70 @@ export class Editor {
   setClef(partId, clef) {
     if (!CLEFS[clef]) return;
     this.history.do({ type: 'patchPart', partId, patch: { clef } });
+    this.render();
+  }
+
+  // --- staves -------------------------------------------------------------
+
+  /// Adds a staff after the one being written in, with the same number of bars
+  /// as everything else so the score stays square.
+  addPart(preset = {}) {
+    const at = this.score.parts.findIndex((p) => p.id === this.activePartId);
+    const index = at === -1 ? this.score.parts.length : at + 1;
+    const part = makePartLike(this.score, preset);
+
+    this.history.do({ type: 'insertPart', index, part });
+    this.activePartId = part.id;
+    this.selection = null;
+    this.render();
+    return part;
+  }
+
+  removePart(partId) {
+    if (this.score.parts.length <= 1) return false;
+    const index = this.score.parts.findIndex((p) => p.id === partId);
+    if (index === -1) return false;
+
+    this.history.do({ type: 'removePart', index });
+    if (this.activePartId === partId) {
+      this.activePartId = this.score.parts[Math.max(0, index - 1)].id;
+    }
+    this.selection = null;
+    this.render();
+    return true;
+  }
+
+  updatePart(partId, patch) {
+    this.history.do({ type: 'patchPart', partId, patch });
+    this.render();
+  }
+
+  movePart(partId, delta) {
+    const from = this.score.parts.findIndex((p) => p.id === partId);
+    if (from === -1) return;
+    const to = clamp(from + delta, 0, this.score.parts.length - 1);
+    if (to === from) return;
+    this.history.do({ type: 'movePart', from, to });
+    this.render();
+  }
+
+  setActivePart(partId) {
+    if (!this.score.parts.some((p) => p.id === partId)) return;
+    this.activePartId = partId;
+    this.selection = null;
+    this.refreshHighlight();
+    this.onStateChange(this);
+  }
+
+  /// Swaps the whole score for a fresh one from a template. History is reset
+  /// rather than kept: undoing across a different set of staves is nonsense.
+  replaceScore(score) {
+    this.history.score = score;
+    this.history.past.length = 0;
+    this.history.future.length = 0;
+    this.selection = null;
+    this.activePartId = score.parts[0].id;
+    this.activeVoice = 0;
     this.render();
   }
 

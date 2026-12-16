@@ -59,7 +59,9 @@ export class Engraver {
   // scale is held roughly constant so notation stays a comfortable size, and
   // the page width follows the container - a narrow screen gets fewer bars per
   // system rather than smaller notes.
-  setLayout({ width = 1400, scale = 68 } = {}) {
+  setLayout({ width = 1400, scale = 68, staves = 1 } = {}) {
+    // Four staves can breathe; twelve cannot, or the page runs for a mile.
+    const staffGap = staves > 8 ? 4 : staves > 4 ? 6 : 10;
     this.toolkit.setOptions({
       scale,
       pageWidth: Math.round(width * (100 / scale)),
@@ -76,8 +78,8 @@ export class Engraver {
       svgViewBox: true,
       svgHtml5: true,
       svgRemoveXlink: false,
-      spacingStaff: 10,
-      spacingSystem: 8,
+      spacingStaff: staffGap,
+      spacingSystem: staves > 4 ? 12 : 8,
       pageMarginTop: 90,
       pageMarginBottom: 90,
       pageMarginLeft: 60,

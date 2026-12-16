@@ -1,7 +1,8 @@
 // Wiring. Everything that touches the score goes through the editor, which
 // goes through the history, which goes through the operation log.
 
-import { makeScore, cloneScore } from './model/score.js';
+import { makeScore, cloneScore, CLEFS, staffRuns } from './model/score.js';
+import { TEMPLATES, INSTRUMENT_PRESETS, SOUNDS, templateById } from './model/templates.js';
 import { History } from './model/history.js';
 import { Editor } from './ui/editor.js';
 import { Playback } from './audio/playback.js';
@@ -41,7 +42,9 @@ async function boot() {
   history.onChange(() => { saveLocalSoon(); syncChrome(); });
 
   buildDurationPads();
+  buildStavePickers();
   wireChrome();
+  wireStaves();
   wireKeyboard();
   wirePlayback();
 
@@ -84,6 +87,121 @@ function buildDurationPads() {
   )).join('');
 }
 
+// --- staves ---------------------------------------------------------------
+
+function buildStavePickers() {
+  $('#instrument').innerHTML = INSTRUMENT_PRESETS
+    .map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+
+  $('#template').innerHTML = TEMPLATES
+    .map((t) => `<option value="${t.id}">${t.name} — ${t.detail}</option>`).join('');
+}
+
+const CLEF_OPTIONS = Object.entries(CLEFS)
+  .map(([key, c]) => `<option value="${key}">${c.label}</option>`).join('');
+const SOUND_OPTIONS = SOUNDS
+  .map((s) => `<option value="${s}">${s[0].toUpperCase()}${s.slice(1)}</option>`).join('');
+
+// Rebuilding the list steals focus from whatever is being typed, so it only
+// happens when the staves themselves change - otherwise values are updated.
+let staveSignature = '';
+
+function renderStaveList() {
+  const score = history.score;
+  const signature = score.parts.map((p) => `${p.id}:${p.groupId || ''}`).join('|');
+  const list = $('#stave-list');
+
+  if (signature !== staveSignature) {
+    staveSignature = signature;
+    const runs = staffRuns(score);
+    const rows = [];
+
+    for (const run of runs) {
+      run.parts.forEach((part, indexInRun) => {
+        const badge = run.group && indexInRun === 0
+          ? `<li class="stave__group">${run.group.symbol === 'brace' ? 'Braced' : 'Bracketed'}${run.group.label ? ` · ${escapeHtml(run.group.label)}` : ''}</li>`
+          : '';
+        rows.push(badge);
+        rows.push(`
+          <li class="stave" data-part="${part.id}">
+            <input class="stave__name" type="text" value="${escapeHtml(part.name)}"
+                   placeholder="Unnamed staff" aria-label="Staff name" spellcheck="false">
+            <select class="stave__clef" aria-label="Clef">${CLEF_OPTIONS}</select>
+            <select class="stave__sound" aria-label="Sound">${SOUND_OPTIONS}</select>
+            <span class="stave__tools">
+              <button class="stave__btn" data-move="-1" title="Move up" aria-label="Move up">↑</button>
+              <button class="stave__btn" data-move="1" title="Move down" aria-label="Move down">↓</button>
+              <button class="stave__btn stave__btn--danger" data-remove title="Remove staff" aria-label="Remove staff">×</button>
+            </span>
+          </li>`);
+      });
+    }
+    list.innerHTML = rows.join('');
+  }
+
+  // Values and active state, refreshed every time.
+  for (const row of list.querySelectorAll('.stave')) {
+    const part = score.parts.find((p) => p.id === row.dataset.part);
+    if (!part) continue;
+    row.classList.toggle('is-active', part.id === editor.activePartId);
+    const name = row.querySelector('.stave__name');
+    if (document.activeElement !== name) name.value = part.name;
+    row.querySelector('.stave__clef').value = part.clef;
+    row.querySelector('.stave__sound').value = part.sound || 'piano';
+    const index = score.parts.indexOf(part);
+    row.querySelector('[data-move="-1"]').disabled = index === 0;
+    row.querySelector('[data-move="1"]').disabled = index === score.parts.length - 1;
+    row.querySelector('[data-remove]').disabled = score.parts.length <= 1;
+  }
+}
+
+function wireStaves() {
+  const list = $('#stave-list');
+
+  list.addEventListener('click', (e) => {
+    const row = e.target.closest('.stave');
+    if (!row) return;
+    const partId = row.dataset.part;
+
+    const move = e.target.closest('[data-move]');
+    if (move) { editor.movePart(partId, Number(move.dataset.move)); return; }
+
+    if (e.target.closest('[data-remove]')) {
+      const part = history.score.parts.find((p) => p.id === partId);
+      const label = part && part.name ? `"${part.name}"` : 'this staff';
+      if (confirm(`Remove ${label} and everything written on it?`)) editor.removePart(partId);
+      return;
+    }
+
+    if (!e.target.closest('input, select')) editor.setActivePart(partId);
+  });
+
+  list.addEventListener('focusin', (e) => {
+    const row = e.target.closest('.stave');
+    if (row) editor.setActivePart(row.dataset.part);
+  });
+
+  list.addEventListener('change', (e) => {
+    const row = e.target.closest('.stave');
+    if (!row) return;
+    const partId = row.dataset.part;
+
+    if (e.target.classList.contains('stave__name')) {
+      editor.updatePart(partId, { name: e.target.value });
+    } else if (e.target.classList.contains('stave__clef')) {
+      editor.updatePart(partId, { clef: e.target.value });
+    } else if (e.target.classList.contains('stave__sound')) {
+      editor.updatePart(partId, { sound: e.target.value });
+    }
+  });
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
 // --- chrome ---------------------------------------------------------------
 
 function syncChrome() {
@@ -108,7 +226,8 @@ function syncChrome() {
   if (document.activeElement !== $('#tempo')) $('#tempo').value = score.scoreDef.tempo;
   $('#keysig').value = String(score.scoreDef.keySig);
   $('#meter').value = `${score.scoreDef.meterCount}/${score.scoreDef.meterUnit}`;
-  $('#clef').value = score.parts[0].clef;
+
+  renderStaveList();
 }
 
 function wireChrome() {
@@ -148,8 +267,6 @@ function wireChrome() {
     const [count, unit] = e.target.value.split('/').map(Number);
     editor.setMeter(count, unit);
   });
-  $('#clef').addEventListener('change', (e) => editor.setClef(history.score.parts[0].id, e.target.value));
-
   $('#panel').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (btn) runAction(btn.dataset.action);
@@ -188,11 +305,20 @@ async function runAction(action) {
       break;
     }
 
-    case 'new':
-      if (!confirm('Start a new score? The current one is saved in this browser until you replace it.')) return;
-      replaceScore(makeScore({ title: 'Untitled' }));
-      toast('New score');
+    case 'add-staff': {
+      const preset = INSTRUMENT_PRESETS[Number($('#instrument').value) || 0];
+      const part = editor.addPart({ ...preset });
+      toast(`Added ${part.name || 'staff'}`);
       break;
+    }
+
+    case 'new': {
+      const template = templateById($('#template').value);
+      if (!confirm(`Start a new ${template.name} score? The current one is saved in this browser until you replace it.`)) return;
+      replaceScore(template.build(4));
+      toast(`New score: ${template.name}`);
+      break;
+    }
 
     case 'save-cloud': await saveCloud(); break;
     case 'open-cloud': await openCloud(); break;
@@ -212,12 +338,8 @@ async function importFile(file) {
 }
 
 function replaceScore(score) {
-  history.score = score;
-  history.past.length = 0;
-  history.future.length = 0;
-  editor.selection = null;
-  editor.activePartId = score.parts[0].id;
-  editor.render();
+  staveSignature = '';
+  editor.replaceScore(score);
   syncChrome();
   saveLocalSoon();
 }
