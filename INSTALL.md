@@ -156,153 +156,39 @@ Then `npx wrangler deploy` again. Cloudflare creates the DNS record itself.
 
 ---
 
-## The native iPad app (.ipa)
+## Getting sheet music in
 
-`ios/` holds a native iOS shell, built the same way as Voice Guides Pro: an
-XcodeGen manifest, no committed `.xcodeproj`, and a GitHub Actions workflow that
-compiles it on a macOS runner and produces an **unsigned `.ipa`**.
+notaWrite reads **MusicXML**, which is what every notation program speaks. Open
+a file with the folder button next to the wordmark, or drag it onto the window.
 
-It is a wrapper, not a rewrite. A native rewrite is not realistic here — the
-engraving is Verovio, and there is no Swift equivalent to port it to.
+Both shapes work:
 
-### The app loads your live site
-
-This is the important design choice. The shell points at
-`https://notawrite.johneli112510.workers.dev` rather than bundling a copy of the
-web files. That means:
-
-- **Deploying updates the installed app.** Push to GitHub, Cloudflare rebuilds,
-  and the app picks it up next launch. No new IPA, no re-signing, no reinstall.
-- **It still works offline.** The service worker caches everything on first
-  launch. Only the very first run needs a connection.
-- **You almost never rebuild the IPA** — only when the native shell itself
-  changes, which is rare.
-
-If the address ever changes, it is one line in `ios/App/WebHost.swift`:
-
-```swift
-static let siteURL = URL(string: "https://notawrite.johneli112510.workers.dev")!
-```
-
-### Getting the IPA from GitHub
-
-1. Open the **Actions** tab on your repo.
-2. Pick **iOS build** in the left sidebar.
-3. Press **Run workflow** → **Run workflow**.
-4. Wait 5–10 minutes. macOS runners are slow to start.
-5. Open the finished run and scroll to **Artifacts**.
-6. Download `notaWrite-unsigned-ipa-<number>`. The `.ipa` is inside the zip.
-
-To publish a release at the same time, put a tag such as `v0.1.0` in the
-**release_tag** box when you press Run workflow.
-
-### Build numbers
-
-Three numbers, shown together at the bottom of **Score settings**:
-
-```
-notaWrite 0.2.0 build 1 · app 0.1.0 (7) · web a3f91c2b · 16 Dec 14:32
-```
-
-- **notaWrite 0.2.0 build 1** — the source. It matches the zip you unpacked, so
-  if you are unsure which download is on the iPad, this is the answer. It lives
-  in `public/version.json`.
-- **app 0.1.0 (7)** — this IPA, from Actions run 7. Changes only when you
-  install a new one.
-- **web a3f91c2b** — the Cloudflare deployment currently loaded, and when it
-  went out. Changes on every push, with nothing to bump by hand.
-
-The last one answers "is the iPad showing my latest work?" — compare it with
-the version id in your Cloudflare deploy log.
-
-Each zip is named for the source build (`notaWrite-0.2.0-build1.zip`), so the
-file in your Downloads folder and the line in the app always agree.
-
-### When the Actions tab is not telling you anything
-
-**An empty log download.** If "Download logs" gives you a zip of about 22 bytes
-that unpacks to nothing, the run produced no job logs at all. That means one of:
-
-- the run was **cancelled** before any job wrote anything;
-- every job was **skipped**;
-- the run **never started a job** — usually no runner, or the workflow did not
-  apply to that push.
-
-It does not mean the build failed. A failed build has logs.
-
-The workflow now runs a short **preflight** job on a Linux runner before the
-macOS build. It always produces logs, and it lists what the repository actually
-contains. If the IPA is missing, open that job first — it answers the question
-the macOS job cannot when it never starts, namely whether `ios/` and
-`.github/` made it into the repo at all. Both are easy to leave behind: `.github`
-is a hidden folder and some file managers skip it silently.
-
-**No runs at all.** Check the branch. The workflow fires on pushes to `main` and
-to `master`; if your default branch is named something else, add it under
-`on: push: branches:` in `.github/workflows/ios.yml`.
-
-### When you actually need a new IPA
-
-The workflow runs on every push, so there is always a fresh one waiting. But
-you rarely need it: **the app loads your live site**, so editing `public/` and
-pushing reaches the installed app on its next launch, with no IPA and no
-re-signing.
-
-A new IPA is only required when the native shell itself changes — the Swift in
-`ios/`, the app icon, the bundle name. If you later want to stop building on
-every push, the workflow file shows how to narrow it to `ios/` alone.
-
-### Installing it from Windows
-
-The IPA is unsigned and will not install as it stands. Sideloadly signs it with
-your own Apple ID on the way in.
-
-**Once, to set up:**
-
-1. Install **iTunes** and **iCloud** from apple.com — not the
-   Microsoft Store versions, which do not let Sideloadly talk to the device.
-   If you have the Store versions, remove them first.
-2. Install **Sideloadly** from [sideloadly.io](https://sideloadly.io).
-   Windows 7 and up; 10 or 11 recommended.
-
-**Each time you install:**
-
-3. Connect the iPad by USB and unlock it.
-4. Open Sideloadly, drag the `.ipa` in, enter your Apple ID, press **Start**.
-   The password is asked separately and goes to Apple, not to Sideloadly.
-5. On the iPad: **Settings → General → VPN & Device Management** → tap your
-   Apple ID → **Trust**.
-
-### The 7-day problem, and how much it matters
-
-A free Apple ID signs apps for **7 days**. After that the app stops opening and
-has to be signed again. A computer is needed for each install, though Sideloadly
-can refresh over Wi-Fi once the first USB install is done.
-
-Because the app loads the live site, this is less painful than it sounds: the
-weekly refresh is only to keep the *shell* alive. Your actual work — scores,
-features, fixes — flows in through Cloudflare and never waits on a signature.
-
-If the weekly refresh becomes annoying, the alternatives are:
-
-| | Free Apple ID | Apple Developer Program |
+| Extension | What it is | Who writes it |
 |---|---|---|
-| Cost | nothing | **US$99 a year** |
-| Install | Sideloadly from the PC | TestFlight, straight onto the iPad |
-| Lasts | 7 days | a year |
-| Others can install | no | yes |
+| `.mxl` | MusicXML zipped into a container | Audiveris, MuseScore — usually the default |
+| `.musicxml`, `.xml` | the plain text form | most programs, on request |
 
-With the paid account you never touch the PC again; without it, you do, weekly.
+The `.mxl` form matters because it is what the converters hand you without
+being asked, and a program that cannot open it is a program you have to fight
+before you start.
 
-### A caveat worth stating plainly
+### From a PDF or a photo
 
-The Swift in `ios/` has never been compiled — this workspace has no Xcode and no
-iOS SDK. That is exactly the gap flagged in the Voice Guides Pro audit, so the
-workflow compiles on every push rather than only when someone remembers to try.
-Expect the first run to surface something; the error will be in the Actions log.
+notaWrite does not read PDFs. That work — optical music recognition — needs a
+real engine, and the honest options cost either money or a machine you control.
+The free one that works is **Audiveris**: open source, actively maintained, and
+it runs on Windows.
 
-It is deliberately small — under 200 lines across three files — so there is not
-much that can be wrong.
+1. Install Audiveris on your PC: <https://github.com/Audiveris/audiveris>
+2. Open the PDF or scan in it and let it transcribe.
+3. Fix what it got wrong in its own editor — no engine is perfect, and this is
+   much faster than retyping.
+4. Export to MusicXML. You get an `.mxl`.
+5. Open that file here, on the iPad, and carry on: edit, add lyrics, play it,
+   export it again.
+
+That split is deliberate. Recognition wants a desktop and a lot of compute;
+everything after it wants to be on the iPad with you.
 
 ---
 
@@ -325,31 +211,26 @@ network, and shows up in the app switcher like any other app.
 
 Open the app and run through this. It takes a minute.
 
-- [ ] A staff appears with a treble clef and four empty bars.
+- [ ] A staff appears with a treble clef and four empty bars, with a line
+      underneath offering to open a MusicXML file.
+- [ ] **Open a `.mxl` exported from Audiveris or MuseScore** — the folder button
+      beside the wordmark, or just drag the file onto the window. The score
+      appears engraved, and the toast names the title, the parts and the bars.
+- [ ] Open a plain `.musicxml` or `.xml` the same way.
 - [ ] Tapping between the staff lines places a note at that pitch.
 - [ ] Tapping a note selects it; it turns blue.
 - [ ] `↑` and `↓` move the selected note by step.
 - [ ] **Drag a note up or down** — on any bar, including the last. A chip names
       the pitch while you drag, and the note lands where you let go.
 - [ ] The **▲ ▼ 8va 8vb** buttons in the Notes tab move the selected note.
-- [ ] With the pencil on, **dragging with a finger scrolls** the score, and
-      **drawing with the pencil does not move the page**.
 - [ ] **Play** sounds the notes and highlights them in amber as they pass.
 - [ ] **Score settings → Export MusicXML** downloads a file.
 - [ ] **Score settings** lists the staves, and **Add staff** adds one.
 - [ ] **New from template** → *SATB with accompaniment* gives six staves,
       bracketed for the voices and braced for the piano.
-- [ ] The pencil button turns blue, and drawing a notehead with a stem on a
-      staff produces a note at that pitch after a short pause.
-- [ ] Draw **four notes in a row without pausing**. After one pause all four
-      appear, in order, and the message reads `4 symbols`.
-- [ ] **Scribble back and forth** over a note. It is erased, and one undo
-      brings it back.
 - [ ] Place a note, select it, turn on **Chord** in the Notes tab, then tap two
       more pitches in the same bar. They stack into one chord on one stem, and
       **Play** sounds all three.
-- [ ] With the pencil, draw **three noteheads in one column** and one stem from
-      the lowest one. They come out as a chord.
 - [ ] **Lyrics** → tap a note, type `Glo`, press `-`, type `ri`, press `-`, type
       `a`, press space. The three syllables appear under the notes joined by
       hyphens, and the cursor has moved on.

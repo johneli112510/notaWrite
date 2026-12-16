@@ -10,8 +10,8 @@ import { History } from './model/history.js';
 import { Editor } from './ui/editor.js';
 import { Playback } from './audio/playback.js';
 import { scoreToMusicXML, musicXmlToScore } from './render/musicxml.js';
+import { readMxl, looksCompressed } from './render/mxl.js';
 import { scoreToMei } from './render/mei.js';
-import { InkCanvas } from './ink/inkcanvas.js';
 
 const DURATIONS = [1, 2, 4, 8, 16, 32, 64];
 const STORE_KEY = 'notawrite.score.v1';
@@ -28,7 +28,6 @@ const sheet = $('#sheet');
 let editor;
 let playback;
 let history;
-let ink;
 let cursorFrames = [];
 
 // --- boot -----------------------------------------------------------------
@@ -64,6 +63,7 @@ async function boot() {
   wireLyrics();
   wireVoices();
   wireNoteMoves();
+  wireFileDrop();
   wireChrome();
   wireStaves();
   wireBarInspector();
@@ -79,63 +79,12 @@ async function boot() {
 
   syncChrome();
   registerServiceWorker();
-  setupInk();
   showBuild();
+
+  // A handle for the console, and for anything that wants to drive the editor.
+  window.notaWrite = { editor, history, playback, toast };
 }
 
-// --- pencil ---------------------------------------------------------------
-
-async function setupInk() {
-  ink = new InkCanvas({
-    container: sheet,
-    editor,
-    onResult: (result) => {
-      if (result.ok) {
-        const sure = result.confidence !== undefined && result.confidence < 0.72;
-        toast(sure ? `${result.message} — unsure, ⌘Z to undo` : result.message,
-          sure ? 2600 : 1500);
-      } else {
-        toast(result.message, 2200);
-      }
-    },
-  });
-
-  // Re-measure the overlay whenever the score is laid out again.
-  const originalRender = editor.render.bind(editor);
-  editor.render = (...args) => {
-    const out = originalRender(...args);
-    if (ink) requestAnimationFrame(() => ink.resize());
-    return out;
-  };
-
-  $('#pencil').addEventListener('click', () => togglePencil());
-  $('#finger-draws').addEventListener('change', (e) => ink.setFingerDraws(e.target.checked));
-
-  try {
-    await ink.load();
-  } catch (err) {
-    $('#pencil').disabled = true;
-    $('#pencil').title = 'Handwriting model could not load';
-  }
-  editor.setInk(ink);
-  ink.resize();
-
-  // A handle for poking at the app from a console. There is no desktop Xcode
-  // or devtools on an iPad, so this is often the only way to see inside.
-  window.notaWrite = { editor, history, ink, playback, toast };
-}
-
-function togglePencil(force) {
-  if (!ink) return;
-  const on = force === undefined ? !ink.enabled : force;
-  ink.setEnabled(on);
-  $('#pencil').classList.toggle('is-on', on);
-  $('#pencil').setAttribute('aria-pressed', String(on));
-  sheet.classList.toggle('is-inking', on);
-  $('#hint').textContent = on
-    ? 'Draw a note with the pencil — pause and it becomes notation'
-    : 'Tap a staff line to place a note';
-}
 
 // --- palette --------------------------------------------------------------
 
@@ -475,6 +424,15 @@ function syncChrome() {
     lyricField.value = syl ? syl.text : '';
   }
 
+  // The hint is for an untouched score; once there is music it is in the way.
+  const hint = $('#sheet-hint');
+  if (hint) {
+    const empty = history.score.parts.every(
+      (p) => p.measures.every((m) => m.voices.every((v) => v.elements.length === 0)),
+    );
+    hint.hidden = !empty;
+  }
+
   $('#undo').disabled = !history.canUndo;
   $('#redo').disabled = !history.canRedo;
 
@@ -543,7 +501,9 @@ function wireChrome() {
     e.target.value = bpm;
     editor.setTempo(bpm);
   });
-  $('#panel').addEventListener('click', (e) => {
+  // Delegated from the document, not the settings panel: Open now also sits in
+  // the top bar and in the empty-score hint, and both are outside the panel.
+  document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (btn) runAction(btn.dataset.action);
   });
@@ -620,16 +580,6 @@ async function runAction(action) {
       break;
     }
 
-    case 'export-ink': {
-      const log = InkCanvas.corrections();
-      if (!log.length) {
-        toast('No corrections logged yet — they build up as you fix misreadings', 3000);
-        break;
-      }
-      download(`${safeName(score.title)}-handwriting.json`, JSON.stringify(log, null, 1), 'application/json');
-      toast(`Exported ${log.length} correction${log.length === 1 ? '' : 's'}`);
-      break;
-    }
 
     case 'save-cloud': await saveCloud(); break;
     case 'open-cloud': await openCloud(); break;
@@ -639,13 +589,45 @@ async function runAction(action) {
 
 async function importFile(file) {
   try {
-    const text = await file.text();
+    // Read as bytes and decide from the content, not the extension: Audiveris
+    // and MuseScore both hand you a compressed .mxl, and a compressed file
+    // saved under a .xml name is still compressed.
+    const buffer = await file.arrayBuffer();
+    const text = looksCompressed(buffer)
+      ? await readMxl(buffer)
+      : new TextDecoder().decode(buffer);
+
     const imported = musicXmlToScore(text);
     replaceScore(imported);
-    toast(`Imported ${imported.parts.length} part${imported.parts.length === 1 ? '' : 's'}`);
+
+    const parts = imported.parts.length;
+    const bars = imported.parts[0] ? imported.parts[0].measures.length : 0;
+    toast(`${imported.title || file.name} — ${parts} part${parts === 1 ? '' : 's'}, ${bars} bars`, 3000);
   } catch (err) {
-    toast(`Import failed: ${err.message}`, 4000);
+    toast(`Could not open that file: ${err.message}`, 5000);
   }
+}
+
+/// Dropping a file anywhere on the page opens it. On a tablet this is the
+/// Files app; on a desktop it is the folder the converter wrote to.
+function wireFileDrop() {
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+
+  window.addEventListener('dragover', (e) => {
+    stop(e);
+    e.dataTransfer.dropEffect = 'copy';
+    document.body.classList.add('is-dropping');
+  });
+  window.addEventListener('dragleave', (e) => {
+    stop(e);
+    if (e.relatedTarget === null) document.body.classList.remove('is-dropping');
+  });
+  window.addEventListener('drop', (e) => {
+    stop(e);
+    document.body.classList.remove('is-dropping');
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) importFile(file);
+  });
 }
 
 function replaceScore(score) {
@@ -688,7 +670,6 @@ function wireKeyboard() {
       case 't': case 'T': editor.toggleTie(); e.preventDefault(); break;
       case 'r': case 'R': editor.setRestMode(!editor.armed.rest); e.preventDefault(); break;
       case 'c': case 'C': editor.setChordMode(!editor.armed.chord); e.preventDefault(); break;
-      case 'p': case 'P': togglePencil(); e.preventDefault(); break;
       case 's': case 'S': editor.setAccidental('s'); e.preventDefault(); break;
       case 'f': case 'F': editor.setAccidental('f'); e.preventDefault(); break;
       case 'n': case 'N': editor.setAccidental('n'); e.preventDefault(); break;

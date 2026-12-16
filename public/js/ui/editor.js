@@ -37,8 +37,8 @@ export class Editor {
 
   async init() {
     // The engraved pages get their own element. Writing straight into the
-    // container would tear out anything layered over the score - the ink
-    // canvas most of all - on every re-render.
+    // container would tear out anything layered over the score on every
+    // re-render.
     this.pages = this.container.querySelector('.sheet__pages');
     if (!this.pages) {
       this.pages = document.createElement('div');
@@ -545,13 +545,6 @@ export class Editor {
 
   // --- edits -------------------------------------------------------------
 
-  /// Set by the app so the pencil layer learns when it got something wrong.
-  setInk(ink) { this.ink = ink; }
-
-  reportCorrection(elementId, what) {
-    if (this.ink && this.ink.noteCorrection) this.ink.noteCorrection(elementId, what);
-  }
-
   withSelected(fn) {
     if (!this.selection) return false;
     const hit = findElement(this.score, this.selection);
@@ -573,7 +566,6 @@ export class Editor {
         next = fit.dur;
         this.onPlacement({ clamped: true, dur: next });
       }
-      this.reportCorrection(element.id, `duration:${next}`);
       this.history.do({ type: 'patchElement', elementId: element.id, patch: { dur: next } });
     });
     this.onStateChange(this);
@@ -673,7 +665,6 @@ export class Editor {
 
   transposeSelection(steps) {
     this.withSelected(({ element }) => {
-      this.reportCorrection(element.id, `pitch:${steps > 0 ? '+' : ''}${steps}`);
       if (element.kind === 'note') {
         const index = clamp(diatonicIndex(element.pname, element.oct) + steps, MIN_INDEX, MAX_INDEX);
         const { pname, oct } = fromDiatonicIndex(index);
@@ -726,7 +717,6 @@ export class Editor {
     if (!this.selection) return;
     const hit = findElement(this.score, this.selection);
     if (!hit) return;
-    this.reportCorrection(this.selection, 'deleted');
     const { part, mi, vi, ei } = hit;
     const voice = part.measures[mi].voices[vi];
     const neighbour = voice.elements[ei + 1] || voice.elements[ei - 1];

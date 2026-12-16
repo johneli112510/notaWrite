@@ -19,6 +19,9 @@
 <header class="bar bar--top">
   <div class="bar__group">
     <span class="wordmark">nota<b>Write</b></span>
+    <button class="btn btn--icon" data-action="import" title="Open a MusicXML file" aria-label="Open a MusicXML file">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M2 4.5A1.5 1.5 0 013.5 3h2.8l1.2 1.5h5A1.5 1.5 0 0114 6v6a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    </button>
     <input id="title" class="title-input" value="Untitled" aria-label="Score title" spellcheck="false">
   </div>
 
@@ -70,8 +73,6 @@
     <button class="btn" data-action="add-bar">Add bar</button>
     <button class="btn" data-action="remove-bar">Remove last bar</button>
     <span class="panel__sep"></span>
-    <label class="toggle"><input type="checkbox" id="finger-draws"> Finger draws too</label>
-    <button class="btn" data-action="export-ink">Export handwriting corrections</button>
     <span class="panel__sep"></span>
     <button class="btn" data-action="import">Import MusicXML</button>
     <button class="btn" data-action="export-musicxml">Export MusicXML</button>
@@ -90,6 +91,11 @@
 </aside>
 
 <main id="sheet" class="sheet" tabindex="0" aria-label="Score"></main>
+<p class="sheet-hint" id="sheet-hint" hidden>
+  Tap a staff line to write a note, or
+  <button class="linkish" data-action="import">open a MusicXML file</button>.
+  Files from Audiveris and MuseScore (<code>.mxl</code>) open directly.
+</p>
 <div id="pitch-chip" class="pitch-chip" hidden aria-live="polite"></div>
 
 <footer class="bar bar--palette" id="palette">
@@ -254,10 +260,7 @@
     </div>
   </div>
 
-  <div class="pal pal--fixed" role="group" aria-label="Pencil and delete">
-    <button class="pad" id="pencil" title="Pencil — draw notes (P)" aria-pressed="false">
-      <svg viewBox="0 0 24 24" class="pad__svg"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-    </button>
+  <div class="pal pal--fixed" role="group" aria-label="Delete">
     <button class="pad" data-delete title="Delete (⌫)">
       <svg viewBox="0 0 24 24" class="pad__svg"><path d="M9 4h6m-9 3h12M8.5 7l.8 12h5.4l.8-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>

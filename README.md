@@ -1,39 +1,22 @@
 # notaWrite
 
-Music notation you write on an iPad: tap the staff to place notes, hear them back,
-export MusicXML. A Progressive Web App on Cloudflare Workers — no App Store, no
-build step, no recurring platform fee.
+Music notation on an iPad: open a MusicXML file or tap the staff to write one,
+edit it, hear it back, export it again. A Progressive Web App on Cloudflare
+Workers — no App Store, no build step, no signing, no recurring fee.
 
-This is **phase 1 of 6** from the build spec: a working notation editor with
-playback, sync and MusicXML in both directions. Handwriting recognition is
-phase 4 and is not here yet, by design — see *What comes next*.
+It pairs with a desktop converter rather than replacing one. Turn a PDF into
+MusicXML with [Audiveris](https://github.com/Audiveris/audiveris) on a PC, then
+do everything else here: fix the notes, add the words, play it, export it.
+Recognition wants a desktop; editing wants to be where you are.
 
 ---
 
 ## What works today
 
-- **Chords, both ways in.** Draw two or more noteheads in one column on a
-  single stem and they come out as a chord. Or turn on **Chord** in the Notes
-  tab, select a note, and every tap stacks another notehead onto it. Each head
-  keeps its own id, because Verovio's timemap reports a chord one note at a
-  time and a head without an id would draw but never sound.
-- **Write a phrase, not a symbol.** Draw several notes in one go and they all
-  convert on a single pause, in the order you wrote them. Strokes are grouped
-  into symbols by how close they sit — a head, its stem and its flag belong
-  together; the next note is a staff space away. Each group is read against the
-  score the previous ones already changed, so nothing lands on top of anything
-  else, and you get one message rather than one per note.
-- **Scribble something out to erase it.** Scrub back and forth over a note, or
-  across several, and they go. Scoring the gesture on direction reversals keeps
-  it clear of everything else in the alphabet — no notehead, stem, rest or
-  accidental doubles back that often. A scribble over four notes is one undo.
-- **Pencil writes, finger scrolls.** While the pencil is active the page cannot
-  be panned by the pen, so a stroke never gets dragged out from under itself. A
-  finger still scrolls the score, and a finger tap still selects.
-- **Pencil entry.** Draw a notehead and a stem; pause, and it becomes notation
-  on the right staff at the right pitch. A filled head gives a crotchet, a
-  hollow one a minim, flags shorten it further. Accidentals, dots, rests, ties
-  and barlines are recognised too. Finger taps still select; the pencil writes.
+- **Chords.** Turn on **Chord** in the Notes tab, select a note, and every tap
+  stacks another notehead onto it. Each head keeps its own id, because Verovio's
+  timemap reports a chord one note at a time and a head without an id would
+  draw but never sound.
 - **Multi-staff scores.** Nine templates, from a single staff to a twelve-staff
   orchestra, including SATB with braced piano accompaniment. Staves are
   bracketed by family and braced where one player reads two staves.
@@ -75,7 +58,11 @@ phase 4 and is not here yet, by design — see *What comes next*.
 - **Up to four voices per staff.** Soprano and alto on one staff, each with its
   own stems and its own bar capacity. A voice is created where you first write
   in it, so an unused voice never prints a rest you did not ask for.
-- **MusicXML in and out** — the format your OMR server speaks, lyrics included.
+- **Opens what the converters write.** MusicXML in and out, including the
+  compressed `.mxl` that Audiveris and MuseScore hand you by default — unzipped
+  in the browser with no library, because `.mxl` is an ordinary archive and the
+  browser already has an inflater. Drag a file onto the window, or use the
+  folder button. Lyrics, chords, voices and part names all survive the trip.
 - **MEI and MIDI export.**
 - **Offline.** Everything including the engraver is served from your own origin
   and cached, so the app works on a plane.
@@ -135,23 +122,16 @@ public/
       templates.js       starting scores and instrument presets
       ops.js             every mutation, with its own inverse
       history.js         undo and redo over the op log
-    ink/
-      features.js        strokes to 34 numbers - shared by training and runtime
-      classify.js        the trained network, 27 KB, 0.05 ms per symbol
-      recognize.js       staff context, pitch, beat constraints
-      inkcanvas.js       the pencil layer
-      model.json         trained weights
     render/
       mei.js             model to MEI, for Verovio
       musicxml.js        MusicXML in and out
+      mxl.js             reads .mxl - a zip reader over DecompressionStream
       engraver.js        Verovio wrapper, staff geometry
     ui/editor.js         clicks and keys to operations
     audio/playback.js    timemap to Web Audio
     app.js               wiring
-ios/                     native iPad shell - loads the live site, XcodeGen
-\.github/workflows/       iOS build - compiles the shell, produces the IPA
 schema.sql               D1: an index of scores. The notation lives in R2.
-tools/                   synthetic stroke generator and the training script
+tools/bump.mjs           advances the build number, names the zip
 setup.sh                 optional: turns on cloud save
 INSTALL.md               install, deploy, iPad, troubleshooting
 ```
@@ -170,9 +150,8 @@ understand notation. That is what keeps deployment to one command.
 | ~~1~~ | ~~Editable score~~ | ~~done~~ |
 | ~~2~~ | ~~Playback~~ | placeholder synth; swap in sampled instruments |
 | 3 | Sync and offline | an edit survives a reload on a second device |
-| ~~4~~ | ~~Handwriting~~ | first pass done - 96% on held-out synthetic strokes |
-| 5 | Import and export | OMR server wired to PDF import |
-| 6 | Score craft | ~~multi-staff~~, ~~multi-voice~~, ~~lyrics~~ done; parts extraction, chord symbols, page layout |
+| ~~4~~ | ~~Import~~ | ~~`.mxl` and `.musicxml` open, lyrics and parts intact~~ |
+| 5 | Score craft | ~~multi-staff~~, ~~multi-voice~~, ~~lyrics~~, ~~chords~~ done; parts extraction, chord symbols, page layout |
 
 **Phase 2 finish.** `playback.js` has one function, `voice()`, that makes a sound.
 Replacing its body with a sampler is the whole job; nothing else moves. Use
@@ -181,21 +160,23 @@ Replacing its body with a sampler is the whole job; nothing else moves. Use
 CC0, so they can be shipped and sold. Convert to 48 kHz Opus, keep one or two
 articulations per instrument, store under `samples/` in R2 and cache on first play.
 
-**Phase 4 note.** Pen recognition does not reuse the OMR server. Strokes are
-classified on device from [HOMUS](https://grfia.dlsi.ua.es/homus/) trajectory
-data; the OMR server keeps the PDF and photo import path, where latency does not
-matter. Confirm HOMUS's terms with its author before shipping a commercial model,
-and do not train on MUSCIMA++ or CVC-MUSCIMA — both are CC BY-NC-SA.
+**On reading PDFs.** notaWrite deliberately does not. Optical music recognition
+needs a real engine, and a Cloudflare Worker cannot run one — Workers execute
+short JavaScript jobs with no arbitrary binaries. Use
+[Audiveris](https://github.com/Audiveris/audiveris) on a desktop to turn a PDF
+or scan into MusicXML, then open that here. It is free, maintained, and better
+at the job than anything worth building alongside this. Note that Audiveris is
+AGPL-3.0: running it yourself is unencumbered, but offering it as a service to
+others carries source-sharing obligations.
 
 ## Build numbers
 
-Three numbers, each answering a different question. All three show at the bottom
-of **Score settings**.
+Two numbers, each answering a different question. Both show at the bottom of
+**Score settings**, next to the audio state.
 
 | Shown as | Comes from | Changes when |
 |---|---|---|
-| `notaWrite 0.2.0 build 1` | `public/version.json` | the source changes — this is the zip you unpacked |
-| `app 0.1.0 (7)` | the IPA's `CFBundleVersion`, set by CI to the Actions run number | you install a new IPA |
+| `notaWrite 0.3.0 build 1` | `public/version.json` | the source changes — this is the zip you unpacked |
 | `web a3f91c2b` | Cloudflare's own version metadata | you push and Cloudflare deploys |
 
 `node tools/bump.mjs` advances the source build and prints the name the zip

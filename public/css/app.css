@@ -429,26 +429,6 @@ body {
   .stave__tools { grid-column: 1 / -1; justify-content: flex-end; }
 }
 
-/* --- pencil layer -------------------------------------------------------- */
-
-.sheet { position: relative; }
-.sheet__pages { position: relative; z-index: 1; }
-
-.ink {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  touch-action: pan-y;
-  z-index: 3;
-}
-/* While the pencil is live the browser must not pan this layer: the pen would
-   drag the page out from under the stroke. Finger scrolling is driven from
-   inkcanvas.js instead. */
-.ink.is-on { pointer-events: auto; cursor: crosshair; touch-action: none; }
-
-/* While the pencil is active the staff itself is not a tap target. */
-.sheet.is-inking g.staff { cursor: default; }
 
 .toggle {
   display: inline-flex;
@@ -582,7 +562,7 @@ body {
 .inline input[type="text"] { width: 100%; }
 .inline select:focus, .inline input:focus { outline: none; border-color: var(--accent); }
 
-/* Room at the right for the pinned pencil and delete pads. */
+/* Room at the right for the pinned delete pad. */
 .tabpanel { padding-right: 112px; }
 
 @media (max-width: 760px) {
@@ -628,3 +608,52 @@ g.note.is-dragging, g.chord.is-dragging { opacity: 0.85; }
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 .pitch-chip[hidden] { display: none; }
+
+/* A file being dragged over the window. */
+body.is-dropping::after {
+  content: 'Drop a MusicXML file to open it';
+  position: fixed;
+  inset: 12px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 14px;
+  background: rgba(28, 27, 26, 0.86);
+  color: var(--text);
+  font-size: 17px;
+  pointer-events: none;
+}
+
+/* Shown over an untouched score, so an empty page says what to do with it. */
+.sheet-hint {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0 16px;
+  max-width: 520px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  pointer-events: auto;
+}
+.sheet-hint[hidden] { display: none; }
+.sheet-hint code {
+  font-size: 13px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
