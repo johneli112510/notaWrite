@@ -1,0 +1,434 @@
+// The editing surface. Clicks and keys turn into operations; nothing here
+// mutates the score directly.
+
+import {
+  makeNote, makeRest, findMeasure, findElement, fromDiatonicIndex,
+  diatonicIndex, measureFill, CLEFS,
+} from '../model/score.js';
+import { scoreToMei } from '../render/mei.js';
+import { Engraver, staffGeometry, toStaffSpace } from '../render/engraver.js';
+
+// Diatonic index of the bottom staff line for each clef.
+const CLEF_BOTTOM = { treble: 30, bass: 18, alto: 24 };
+const MIN_INDEX = 14;   // C2
+const MAX_INDEX = 49;   // B6
+
+export class Editor {
+  constructor({ container, history, onStateChange }) {
+    this.container = container;
+    this.history = history;
+    this.onStateChange = onStateChange || (() => {});
+    this.engraver = new Engraver();
+
+    this.selection = null;        // element id
+    this.armed = { dur: 4, dots: 0, accid: null, rest: false };
+    this.activeVoice = 0;
+    this.activePartId = null;
+    this.playingIds = new Set();
+    this.pendingRender = null;
+    this.lastMei = '';
+  }
+
+  get score() { return this.history.score; }
+
+  async init() {
+    await this.engraver.init();
+    this.activePartId = this.score.parts[0].id;
+    this.container.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    window.addEventListener('resize', () => this.scheduleRender());
+    this.render();
+  }
+
+  // --- rendering ---------------------------------------------------------
+
+  scheduleRender() {
+    if (this.pendingRender) return;
+    this.pendingRender = requestAnimationFrame(() => {
+      this.pendingRender = null;
+      this.render();
+    });
+  }
+
+  render() {
+    const width = Math.max(320, this.container.clientWidth - 8);
+    // Slightly smaller notation on a phone, full size on a tablet or desktop.
+    const scale = width < 560 ? 58 : width < 900 ? 64 : 68;
+    this.engraver.setLayout({ width, scale });
+
+    const mei = scoreToMei(this.score);
+    this.lastMei = mei;
+
+    try {
+      this.engraver.load(mei);
+    } catch (err) {
+      this.container.innerHTML = `<p class="render-error">${err.message}</p>`;
+      return;
+    }
+
+    const pages = [];
+    for (let p = 1; p <= this.engraver.pageCount; p++) pages.push(this.engraver.renderPage(p));
+    this.container.innerHTML = pages.join('');
+
+    this.engraver.buildTimemap();
+    this.addStaffHitAreas();
+    this.decorate();
+    this.onStateChange(this);
+  }
+
+  // An SVG group only receives a click where something is actually painted, so
+  // tapping between two staff lines would otherwise hit nothing at all. Each
+  // staff gets a transparent rectangle behind its contents, reaching a few
+  // ledger lines above and below, which is also the range you can write in.
+  addStaffHitAreas() {
+    for (const staffEl of this.container.querySelectorAll('g.staff')) {
+      if (staffEl.querySelector(':scope > rect.staff-hit')) continue;
+
+      const geo = staffGeometry(staffEl);
+      if (!geo) continue;
+
+      const firstLine = staffEl.querySelector('path');
+      const d = firstLine ? firstLine.getAttribute('d') : '';
+      const m = d.match(/M\s*(-?[\d.]+)\s+-?[\d.]+\s*L\s*(-?[\d.]+)/);
+      if (!m) continue;
+
+      const x1 = parseFloat(m[1]);
+      const x2 = parseFloat(m[2]);
+      const pad = geo.gap * 3.5;
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', 'staff-hit');
+      rect.setAttribute('x', x1);
+      rect.setAttribute('y', geo.topY - pad);
+      rect.setAttribute('width', Math.max(0, x2 - x1));
+      rect.setAttribute('height', (geo.bottomY - geo.topY) + pad * 2);
+      rect.setAttribute('fill', 'transparent');
+      rect.setAttribute('pointer-events', 'all');
+      staffEl.insertBefore(rect, staffEl.firstChild);
+    }
+  }
+
+  decorate() {
+    // Selection
+    if (this.selection) {
+      const el = this.container.querySelector(`[data-id="${cssEscape(this.selection)}"]`);
+      if (el) el.classList.add('is-selected');
+    }
+    // Sounding notes
+    for (const id of this.playingIds) {
+      const el = this.container.querySelector(`[data-id="${cssEscape(id)}"]`);
+      if (el) el.classList.add('is-playing');
+    }
+    this.markBarFill();
+  }
+
+  // A bar that does not add up is the commonest mistake in notation entry,
+  // so it is shown rather than silently allowed.
+  markBarFill() {
+    for (const part of this.score.parts) {
+      for (let mi = 0; mi < part.measures.length; mi++) {
+        const measure = part.measures[mi];
+        const staffEl = this.container.querySelector(`g.staff[data-id^="${cssEscape(measure.id)}-s"]`);
+        if (!staffEl) continue;
+
+        const fill = measureFill(this.score, part, mi);
+        if (fill.state === 'exact') continue;
+        // A bar nobody has written in yet is not a mistake, so it is left alone.
+        const started = measure.voices.some((v) => v.elements.length > 0);
+        if (fill.state === 'short' && !started) continue;
+
+        const geo = staffGeometry(staffEl);
+        if (!geo) continue;
+
+        const first = staffEl.querySelector('path');
+        const d = first ? first.getAttribute('d') : '';
+        const m = d.match(/M\s*(-?[\d.]+)\s+-?[\d.]+\s*L\s*(-?[\d.]+)/);
+        if (!m) continue;
+
+        const x1 = parseFloat(m[1]);
+        const x2 = parseFloat(m[2]);
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', x1);
+        rect.setAttribute('y', geo.bottomY + geo.gap * 1.5);
+        rect.setAttribute('width', Math.max(0, x2 - x1));
+        rect.setAttribute('height', 24);
+        rect.setAttribute('class', `bar-fill bar-fill--${fill.state}`);
+        staffEl.appendChild(rect);
+      }
+    }
+  }
+
+  // --- pointer -----------------------------------------------------------
+
+  onPointerDown(event) {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+
+    const hit = event.target.closest('g.note, g.rest, g.chord');
+    if (hit && hit.dataset.id) {
+      // Clicking an existing element selects it; it does not add anything.
+      this.select(hit.dataset.id);
+      event.preventDefault();
+      return;
+    }
+
+    const staffEl = event.target.closest('g.staff');
+    if (!staffEl) return;
+    event.preventDefault();
+    this.insertAtPoint(staffEl, event.clientX, event.clientY);
+  }
+
+  insertAtPoint(staffEl, clientX, clientY) {
+    const staffId = staffEl.dataset.id || '';
+    const measureId = staffId.replace(/-s\d+$/, '');
+    const found = findMeasure(this.score, measureId);
+    if (!found) return;
+
+    const { part, measure, mi } = found;
+    const vi = Math.min(this.activeVoice, measure.voices.length - 1);
+    const voice = measure.voices[vi];
+    if (!voice) return;
+
+    const geo = staffGeometry(staffEl);
+    const point = toStaffSpace(staffEl, clientX, clientY);
+    if (!geo || !point) return;
+
+    const base = CLEF_BOTTOM[part.clef] ?? CLEF_BOTTOM.treble;
+    const steps = Math.round((geo.bottomY - point.y) / geo.halfStep);
+    const index = clamp(base + steps, MIN_INDEX, MAX_INDEX);
+    const { pname, oct } = fromDiatonicIndex(index);
+
+    const element = this.armed.rest
+      ? makeRest({ dur: this.armed.dur, dots: this.armed.dots })
+      : makeNote({ pname, oct, accid: this.armed.accid, dur: this.armed.dur, dots: this.armed.dots });
+
+    const insertIndex = this.insertIndexForX(staffEl, voice, point.x);
+
+    this.activePartId = part.id;
+    this.history.do({
+      type: 'insertElement', partId: part.id, mi, vi, index: insertIndex, element,
+    });
+    this.selection = element.id;
+    this.render();
+  }
+
+  // Where in the voice the click lands, judged against what is already drawn.
+  insertIndexForX(staffEl, voice, x) {
+    const layerEl = staffEl.querySelector(`g.layer[data-id="${cssEscape(voice.id)}"]`);
+    if (!layerEl) return voice.elements.length;
+
+    for (let i = 0; i < voice.elements.length; i++) {
+      const el = layerEl.querySelector(`[data-id="${cssEscape(voice.elements[i].id)}"]`);
+      if (!el) continue;
+      let box;
+      try { box = el.getBBox(); } catch (_) { continue; }
+      if (x < box.x + box.width / 2) return i;
+    }
+    return voice.elements.length;
+  }
+
+  // --- selection ---------------------------------------------------------
+
+  select(id) {
+    this.selection = id;
+    const hit = id ? findElement(this.score, id) : null;
+    if (hit) {
+      this.activePartId = hit.part.id;
+      this.activeVoice = hit.vi;
+      // Keep the palette showing what the selected note actually is.
+      this.armed.dur = hit.element.dur;
+      this.armed.dots = hit.element.dots || 0;
+      this.armed.rest = hit.element.kind === 'rest';
+    }
+    this.refreshHighlight();
+    this.onStateChange(this);
+  }
+
+  refreshHighlight() {
+    this.container.querySelectorAll('.is-selected').forEach((el) => el.classList.remove('is-selected'));
+    if (!this.selection) return;
+    const el = this.container.querySelector(`[data-id="${cssEscape(this.selection)}"]`);
+    if (el) {
+      el.classList.add('is-selected');
+      scrollIntoViewIfNeeded(el, this.container);
+    }
+  }
+
+  moveSelection(delta) {
+    const flat = [];
+    for (const part of this.score.parts) {
+      for (let mi = 0; mi < part.measures.length; mi++) {
+        for (let vi = 0; vi < part.measures[mi].voices.length; vi++) {
+          if (vi !== this.activeVoice) continue;
+          for (const el of part.measures[mi].voices[vi].elements) flat.push(el.id);
+        }
+      }
+    }
+    if (!flat.length) return;
+    const at = flat.indexOf(this.selection);
+    const next = at === -1 ? (delta > 0 ? 0 : flat.length - 1) : clamp(at + delta, 0, flat.length - 1);
+    this.select(flat[next]);
+  }
+
+  // --- edits -------------------------------------------------------------
+
+  withSelected(fn) {
+    if (!this.selection) return false;
+    const hit = findElement(this.score, this.selection);
+    if (!hit) return false;
+    fn(hit);
+    this.render();
+    return true;
+  }
+
+  setDuration(dur) {
+    this.armed.dur = dur;
+    this.withSelected(({ element }) => {
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { dur } });
+    });
+    this.onStateChange(this);
+  }
+
+  toggleDot() {
+    this.armed.dots = this.armed.dots ? 0 : 1;
+    this.withSelected(({ element }) => {
+      this.history.do({
+        type: 'patchElement', elementId: element.id, patch: { dots: element.dots ? 0 : 1 },
+      });
+    });
+    this.onStateChange(this);
+  }
+
+  setAccidental(accid) {
+    this.armed.accid = accid;
+    this.withSelected(({ element }) => {
+      if (element.kind !== 'note') return;
+      const next = element.accid === accid ? null : accid;
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { accid: next } });
+    });
+    this.onStateChange(this);
+  }
+
+  setRestMode(on) {
+    this.armed.rest = on;
+    this.onStateChange(this);
+  }
+
+  transposeSelection(steps) {
+    this.withSelected(({ element }) => {
+      if (element.kind === 'note') {
+        const index = clamp(diatonicIndex(element.pname, element.oct) + steps, MIN_INDEX, MAX_INDEX);
+        const { pname, oct } = fromDiatonicIndex(index);
+        this.history.do({ type: 'patchElement', elementId: element.id, patch: { pname, oct } });
+      } else if (element.kind === 'chord') {
+        const notes = element.notes.map((n) => {
+          const index = clamp(diatonicIndex(n.pname, n.oct) + steps, MIN_INDEX, MAX_INDEX);
+          return { ...n, ...fromDiatonicIndex(index) };
+        });
+        this.history.do({ type: 'patchElement', elementId: element.id, patch: { notes } });
+      }
+    });
+  }
+
+  toggleTie() {
+    this.withSelected(({ element }) => {
+      const next = element.tie === 'i' ? null : 'i';
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { tie: next } });
+    });
+  }
+
+  deleteSelection() {
+    if (!this.selection) return;
+    const hit = findElement(this.score, this.selection);
+    if (!hit) return;
+    const { part, mi, vi, ei } = hit;
+    const voice = part.measures[mi].voices[vi];
+    const neighbour = voice.elements[ei + 1] || voice.elements[ei - 1];
+    this.history.do({ type: 'removeElement', partId: part.id, mi, vi, index: ei });
+    this.selection = neighbour ? neighbour.id : null;
+    this.render();
+  }
+
+  insertRestAtCursor() {
+    const part = this.score.parts.find((p) => p.id === this.activePartId) || this.score.parts[0];
+    let mi = 0; let index = 0;
+    const hit = this.selection ? findElement(this.score, this.selection) : null;
+    if (hit) { mi = hit.mi; index = hit.ei + 1; }
+    else { mi = part.measures.length - 1; index = part.measures[mi].voices[this.activeVoice].elements.length; }
+
+    const element = makeRest({ dur: this.armed.dur, dots: this.armed.dots });
+    this.history.do({
+      type: 'insertElement', partId: part.id, mi, vi: this.activeVoice, index, element,
+    });
+    this.selection = element.id;
+    this.render();
+  }
+
+  addMeasure() {
+    this.history.do({ type: 'insertMeasure', index: this.score.parts[0].measures.length });
+    this.render();
+  }
+
+  removeLastMeasure() {
+    const n = this.score.parts[0].measures.length;
+    if (n <= 1) return;
+    this.history.do({ type: 'removeMeasure', index: n - 1 });
+    this.selection = null;
+    this.render();
+  }
+
+  setMeter(count, unit) {
+    this.history.do({ type: 'patchScoreDef', patch: { meterCount: count, meterUnit: unit } });
+    this.render();
+  }
+
+  setKeySig(fifths) {
+    this.history.do({ type: 'patchScoreDef', patch: { keySig: fifths } });
+    this.render();
+  }
+
+  setTempo(bpm) {
+    this.history.do({ type: 'patchScoreDef', patch: { tempo: bpm } });
+    this.render();
+  }
+
+  setTitle(title) {
+    this.history.do({ type: 'patchScore', patch: { title } });
+    this.render();
+  }
+
+  setClef(partId, clef) {
+    if (!CLEFS[clef]) return;
+    this.history.do({ type: 'patchPart', partId, patch: { clef } });
+    this.render();
+  }
+
+  // --- playback highlight -------------------------------------------------
+
+  setPlayingIds(ids) {
+    this.container.querySelectorAll('.is-playing').forEach((el) => el.classList.remove('is-playing'));
+    this.playingIds = new Set(ids || []);
+    let first = null;
+    for (const id of this.playingIds) {
+      const el = this.container.querySelector(`[data-id="${cssEscape(id)}"]`);
+      if (el) { el.classList.add('is-playing'); if (!first) first = el; }
+    }
+    if (first) scrollIntoViewIfNeeded(first, this.container);
+  }
+}
+
+// --- helpers --------------------------------------------------------------
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+function cssEscape(value) {
+  if (window.CSS && CSS.escape) return CSS.escape(value);
+  return String(value).replace(/["\\]/g, '\\$&');
+}
+
+function scrollIntoViewIfNeeded(el, container) {
+  let box;
+  try { box = el.getBoundingClientRect(); } catch (_) { return; }
+  const view = container.getBoundingClientRect();
+  if (box.top < view.top + 40 || box.bottom > view.bottom - 40) {
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}

@@ -1,0 +1,435 @@
+// Wiring. Everything that touches the score goes through the editor, which
+// goes through the history, which goes through the operation log.
+
+import { makeScore, cloneScore } from './model/score.js';
+import { History } from './model/history.js';
+import { Editor } from './ui/editor.js';
+import { Playback } from './audio/playback.js';
+import { scoreToMusicXML, musicXmlToScore } from './render/musicxml.js';
+import { scoreToMei } from './render/mei.js';
+
+const DURATIONS = [1, 2, 4, 8, 16, 32];
+const STORE_KEY = 'notawrite.score.v1';
+const DEVICE_KEY = 'notawrite.device.v1';
+
+const $ = (sel) => document.querySelector(sel);
+const sheet = $('#sheet');
+
+let editor;
+let playback;
+let history;
+let cursorFrames = [];
+
+// --- boot -----------------------------------------------------------------
+
+async function boot() {
+  const score = loadLocal() || makeScore({ title: 'Untitled' });
+  history = new History(score);
+  playback = new Playback();
+
+  editor = new Editor({
+    container: sheet,
+    history,
+    onStateChange: syncChrome,
+  });
+
+  history.onChange(() => { saveLocalSoon(); syncChrome(); });
+
+  buildDurationPads();
+  wireChrome();
+  wireKeyboard();
+  wirePlayback();
+
+  try {
+    await editor.init();
+  } catch (err) {
+    sheet.innerHTML = `<p class="render-error">Could not start the engraver.<br>${err.message}</p>`;
+    return;
+  }
+
+  syncChrome();
+  registerServiceWorker();
+}
+
+// --- palette --------------------------------------------------------------
+
+function noteIcon(dur) {
+  const filled = dur >= 4;
+  const stem = dur >= 2;
+  const flags = dur >= 8 ? Math.log2(dur) - 2 : 0;
+  const parts = [
+    `<ellipse cx="8.5" cy="22" rx="6" ry="4.4" transform="rotate(-22 8.5 22)"
+      fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.7"/>`,
+  ];
+  if (stem) parts.push('<path d="M14.1 21.6V5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/>');
+  for (let i = 0; i < flags; i++) {
+    const y = 5 + i * 5.2;
+    parts.push(`<path d="M14.1 ${y}c4.2 1.7 5.8 4.6 4.7 7.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`);
+  }
+  return `<svg viewBox="0 0 24 30" class="pad__svg" aria-hidden="true">${parts.join('')}</svg>`;
+}
+
+const DURATION_NAMES = { 1: 'Whole', 2: 'Half', 4: 'Quarter', 8: 'Eighth', 16: 'Sixteenth', 32: 'Thirty-second' };
+
+function buildDurationPads() {
+  const host = $('.pal--durations');
+  host.innerHTML = DURATIONS.map((dur, i) => (
+    `<button class="pad" data-dur="${dur}" title="${DURATION_NAMES[dur]} note (${i + 1})"
+       aria-label="${DURATION_NAMES[dur]} note">${noteIcon(dur)}</button>`
+  )).join('');
+}
+
+// --- chrome ---------------------------------------------------------------
+
+function syncChrome() {
+  if (!editor) return;
+  const { armed } = editor;
+
+  document.querySelectorAll('[data-dur]').forEach((pad) => {
+    pad.classList.toggle('is-on', Number(pad.dataset.dur) === armed.dur && !armed.rest);
+  });
+  $('[data-dot]').classList.toggle('is-on', armed.dots > 0);
+  $('[data-rest]').classList.toggle('is-on', armed.rest);
+  document.querySelectorAll('[data-accid]').forEach((pad) => {
+    pad.classList.toggle('is-on', pad.dataset.accid === armed.accid);
+  });
+
+  $('#undo').disabled = !history.canUndo;
+  $('#redo').disabled = !history.canRedo;
+
+  const score = history.score;
+  if (document.activeElement !== $('#title')) $('#title').value = score.title;
+  if (document.activeElement !== $('#composer')) $('#composer').value = score.composer || '';
+  if (document.activeElement !== $('#tempo')) $('#tempo').value = score.scoreDef.tempo;
+  $('#keysig').value = String(score.scoreDef.keySig);
+  $('#meter').value = `${score.scoreDef.meterCount}/${score.scoreDef.meterUnit}`;
+  $('#clef').value = score.parts[0].clef;
+}
+
+function wireChrome() {
+  $('#palette').addEventListener('click', (e) => {
+    const pad = e.target.closest('.pad');
+    if (!pad) return;
+    if (pad.dataset.dur) { editor.setRestMode(false); editor.setDuration(Number(pad.dataset.dur)); }
+    else if ('dot' in pad.dataset) editor.toggleDot();
+    else if ('tie' in pad.dataset) editor.toggleTie();
+    else if (pad.dataset.accid) editor.setAccidental(pad.dataset.accid);
+    else if ('rest' in pad.dataset) editor.setRestMode(!editor.armed.rest);
+    else if ('delete' in pad.dataset) editor.deleteSelection();
+  });
+
+  $('#undo').addEventListener('click', () => { history.undo(); editor.render(); });
+  $('#redo').addEventListener('click', () => { history.redo(); editor.render(); });
+
+  $('#menu-toggle').addEventListener('click', (e) => {
+    const panel = $('#panel');
+    panel.hidden = !panel.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+    editor.scheduleRender();
+  });
+
+  $('#title').addEventListener('change', (e) => editor.setTitle(e.target.value || 'Untitled'));
+  $('#composer').addEventListener('change', (e) => {
+    history.do({ type: 'patchScore', patch: { composer: e.target.value } });
+    editor.render();
+  });
+  $('#tempo').addEventListener('change', (e) => {
+    const bpm = Math.min(240, Math.max(30, Number(e.target.value) || 96));
+    e.target.value = bpm;
+    editor.setTempo(bpm);
+  });
+  $('#keysig').addEventListener('change', (e) => editor.setKeySig(Number(e.target.value)));
+  $('#meter').addEventListener('change', (e) => {
+    const [count, unit] = e.target.value.split('/').map(Number);
+    editor.setMeter(count, unit);
+  });
+  $('#clef').addEventListener('change', (e) => editor.setClef(history.score.parts[0].id, e.target.value));
+
+  $('#panel').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (btn) runAction(btn.dataset.action);
+  });
+
+  $('#file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) await importFile(file);
+  });
+}
+
+// --- actions --------------------------------------------------------------
+
+async function runAction(action) {
+  const score = history.score;
+  switch (action) {
+    case 'add-bar': editor.addMeasure(); toast('Bar added'); break;
+    case 'remove-bar': editor.removeLastMeasure(); break;
+    case 'import': $('#file').click(); break;
+
+    case 'export-musicxml':
+      download(`${safeName(score.title)}.musicxml`, scoreToMusicXML(score), 'application/vnd.recordare.musicxml+xml');
+      toast('MusicXML exported');
+      break;
+
+    case 'export-mei':
+      download(`${safeName(score.title)}.mei`, scoreToMei(score), 'application/xml');
+      toast('MEI exported');
+      break;
+
+    case 'export-midi': {
+      const b64 = editor.engraver.toolkit.renderToMIDI();
+      download(`${safeName(score.title)}.mid`, base64ToBytes(b64), 'audio/midi');
+      toast('MIDI exported');
+      break;
+    }
+
+    case 'new':
+      if (!confirm('Start a new score? The current one is saved in this browser until you replace it.')) return;
+      replaceScore(makeScore({ title: 'Untitled' }));
+      toast('New score');
+      break;
+
+    case 'save-cloud': await saveCloud(); break;
+    case 'open-cloud': await openCloud(); break;
+    default: break;
+  }
+}
+
+async function importFile(file) {
+  try {
+    const text = await file.text();
+    const imported = musicXmlToScore(text);
+    replaceScore(imported);
+    toast(`Imported ${imported.parts.length} part${imported.parts.length === 1 ? '' : 's'}`);
+  } catch (err) {
+    toast(`Import failed: ${err.message}`, 4000);
+  }
+}
+
+function replaceScore(score) {
+  history.score = score;
+  history.past.length = 0;
+  history.future.length = 0;
+  editor.selection = null;
+  editor.activePartId = score.parts[0].id;
+  editor.render();
+  syncChrome();
+  saveLocalSoon();
+}
+
+// --- keyboard -------------------------------------------------------------
+
+function wireKeyboard() {
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea' || e.target.isContentEditable) {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+
+    const mod = e.metaKey || e.ctrlKey;
+
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) history.redo(); else history.undo();
+      editor.render();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveCloud(); return; }
+    if (mod) return;
+
+    const index = DURATIONS.indexOf(0);
+    switch (e.key) {
+      case '1': case '2': case '3': case '4': case '5': case '6': {
+        const dur = DURATIONS[Number(e.key) - 1];
+        if (dur) { editor.setRestMode(false); editor.setDuration(dur); }
+        e.preventDefault();
+        break;
+      }
+      case '.': editor.toggleDot(); e.preventDefault(); break;
+      case 't': case 'T': editor.toggleTie(); e.preventDefault(); break;
+      case 'r': case 'R': editor.setRestMode(!editor.armed.rest); e.preventDefault(); break;
+      case 's': case 'S': editor.setAccidental('s'); e.preventDefault(); break;
+      case 'f': case 'F': editor.setAccidental('f'); e.preventDefault(); break;
+      case 'n': case 'N': editor.setAccidental('n'); e.preventDefault(); break;
+      case 'ArrowUp': editor.transposeSelection(e.shiftKey ? 7 : 1); e.preventDefault(); break;
+      case 'ArrowDown': editor.transposeSelection(e.shiftKey ? -7 : -1); e.preventDefault(); break;
+      case 'ArrowLeft': editor.moveSelection(-1); e.preventDefault(); break;
+      case 'ArrowRight': editor.moveSelection(1); e.preventDefault(); break;
+      case 'Backspace': case 'Delete': editor.deleteSelection(); e.preventDefault(); break;
+      case 'Escape': editor.select(null); break;
+      case ' ': togglePlay(); e.preventDefault(); break;
+      default: break;
+    }
+    void index;
+  });
+}
+
+// --- transport ------------------------------------------------------------
+
+function wirePlayback() {
+  $('#play').addEventListener('click', togglePlay);
+
+  playback.onTick = (ms) => {
+    if (ms === null) { editor.setPlayingIds([]); return; }
+    const frame = frameAt(ms);
+    editor.setPlayingIds(frame ? frame.ids : []);
+  };
+
+  playback.onEnd = () => setPlayButton(false);
+}
+
+// Precompute which ids are sounding at each point in the timemap, so the
+// cursor is a lookup rather than a scan every frame.
+function buildCursorFrames(timemap) {
+  const active = new Set();
+  const frames = [];
+  for (const entry of timemap) {
+    for (const id of entry.off || []) active.delete(id);
+    for (const id of entry.on || []) active.add(id);
+    frames.push({ t: entry.tstamp || 0, ids: [...active] });
+  }
+  return frames;
+}
+
+function frameAt(ms) {
+  let lo = 0; let hi = cursorFrames.length - 1; let best = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cursorFrames[mid].t <= ms) { best = cursorFrames[mid]; lo = mid + 1; } else hi = mid - 1;
+  }
+  return best;
+}
+
+async function togglePlay() {
+  if (playback.playing) { playback.stop(); setPlayButton(false); return; }
+  const timemap = editor.engraver.timemap || [];
+  cursorFrames = buildCursorFrames(timemap);
+  const scheduled = await playback.play(history.score, timemap);
+  if (!scheduled) { toast('Nothing to play yet'); return; }
+  setPlayButton(true);
+}
+
+function setPlayButton(on) {
+  const btn = $('#play');
+  btn.classList.toggle('is-playing', on);
+  btn.querySelector('.btn__label').textContent = on ? 'Stop' : 'Play';
+  btn.setAttribute('aria-label', on ? 'Stop' : 'Play');
+  btn.querySelector('.ico').innerHTML = on
+    ? '<rect x="4" y="4" width="8" height="8" rx="1.2"/>'
+    : '<path d="M4 2.5v11l9-5.5z"/>';
+}
+
+// --- storage --------------------------------------------------------------
+
+let saveTimer = null;
+function saveLocalSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(history.score)); } catch (_) { /* full or private */ }
+  }, 400);
+}
+
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const score = JSON.parse(raw);
+    return score && score.parts && score.parts.length ? score : null;
+  } catch (_) { return null; }
+}
+
+function deviceId() {
+  let id = localStorage.getItem(DEVICE_KEY);
+  if (!id) {
+    id = (crypto.randomUUID && crypto.randomUUID()) || `d${Date.now()}${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(DEVICE_KEY, id);
+  }
+  return id;
+}
+
+async function saveCloud() {
+  const score = history.score;
+  try {
+    const res = await fetch('/api/scores', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-device-id': deviceId() },
+      body: JSON.stringify({ id: score.id, title: score.title, score }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    toast('Saved to cloud');
+  } catch (err) {
+    toast('Cloud save unavailable - kept in this browser', 3200);
+  }
+}
+
+async function openCloud() {
+  try {
+    const res = await fetch('/api/scores', { headers: { 'x-device-id': deviceId() } });
+    if (!res.ok) throw new Error('list failed');
+    const { scores } = await res.json();
+    if (!scores || !scores.length) { toast('No saved scores yet'); return; }
+
+    const lines = scores.map((s, i) => `${i + 1}. ${s.title}  (${new Date(s.updated).toLocaleString()})`);
+    const pick = prompt(`Open which score?\n\n${lines.join('\n')}`, '1');
+    const index = Number(pick) - 1;
+    if (Number.isNaN(index) || !scores[index]) return;
+
+    const one = await fetch(`/api/scores/${encodeURIComponent(scores[index].id)}`, {
+      headers: { 'x-device-id': deviceId() },
+    });
+    if (!one.ok) throw new Error('fetch failed');
+    replaceScore(await one.json());
+    toast(`Opened ${scores[index].title}`);
+  } catch (err) {
+    toast('Cloud is not reachable', 3000);
+  }
+}
+
+// --- helpers --------------------------------------------------------------
+
+function safeName(title) {
+  return (title || 'score').replace(/[^\w \-.]+/g, '').trim().replace(/\s+/g, '-') || 'score';
+}
+
+function download(filename, data, type) {
+  const blob = data instanceof Uint8Array ? new Blob([data], { type }) : new Blob([data], { type: `${type};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function base64ToBytes(b64) {
+  const clean = b64.replace(/^data:[^,]+,/, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+let toastTimer = null;
+function toast(message, ms = 2000) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add('is-up'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('is-up');
+    setTimeout(() => { el.hidden = true; }, 220);
+  }, ms);
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* fine without it */ });
+}
+
+void cloneScore;
+boot();

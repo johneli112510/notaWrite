@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="notaWrite">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2927"/>
+      <stop offset="1" stop-color="#141312"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- staff lines -->
+  <g stroke="#56504a" stroke-width="9" stroke-linecap="round">
+    <path d="M96 196h320"/>
+    <path d="M96 244h320"/>
+    <path d="M96 292h320"/>
+    <path d="M96 340h320"/>
+    <path d="M96 388h150"/>
+  </g>
+
+  <!-- the note -->
+  <g>
+    <ellipse cx="196" cy="340" rx="62" ry="45" transform="rotate(-22 196 340)" fill="#f6f4f1"/>
+    <path d="M253 322V128" stroke="#f6f4f1" stroke-width="20" stroke-linecap="round" fill="none"/>
+  </g>
+
+  <!-- the stem becomes a nib -->
+  <path d="M253 128l56 34-28 58-28-18z" fill="#2f6df6"/>
+  <path d="M281 220l-14 30 20-12z" fill="#f0962a"/>
+</svg>

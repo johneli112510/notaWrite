@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>notaWrite</title>
+<meta name="description" content="Write music notation on iPad. Tap the staff, hear it back, export MusicXML.">
+<meta name="theme-color" content="#1b1a19">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="notaWrite">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+
+<header class="bar bar--top">
+  <div class="bar__group">
+    <span class="wordmark">nota<b>Write</b></span>
+    <input id="title" class="title-input" value="Untitled" aria-label="Score title" spellcheck="false">
+  </div>
+
+  <div class="bar__group bar__group--center">
+    <button id="play" class="btn btn--primary" aria-label="Play">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M4 2.5v11l9-5.5z"/></svg>
+      <span class="btn__label">Play</span>
+    </button>
+    <label class="field field--tempo">
+      <span class="field__label">♩=</span>
+      <input id="tempo" type="number" min="30" max="240" value="96" aria-label="Tempo in beats per minute">
+    </label>
+  </div>
+
+  <div class="bar__group">
+    <button id="undo" class="btn btn--icon" title="Undo (⌘Z)" aria-label="Undo">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M3 7h6.5a3.5 3.5 0 110 7H7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 4.2L2.6 7l2.9 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="redo" class="btn btn--icon" title="Redo (⇧⌘Z)" aria-label="Redo">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M13 7H6.5a3.5 3.5 0 100 7H9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M10.5 4.2L13.4 7l-2.9 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="menu-toggle" class="btn btn--icon" title="Score settings" aria-label="Score settings" aria-expanded="false">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<aside id="panel" class="panel" hidden>
+  <div class="panel__grid">
+    <label class="field">
+      <span class="field__label">Key</span>
+      <select id="keysig">
+        <option value="-7">C♭ major / A♭ minor</option>
+        <option value="-6">G♭ major / E♭ minor</option>
+        <option value="-5">D♭ major / B♭ minor</option>
+        <option value="-4">A♭ major / F minor</option>
+        <option value="-3">E♭ major / C minor</option>
+        <option value="-2">B♭ major / G minor</option>
+        <option value="-1">F major / D minor</option>
+        <option value="0" selected>C major / A minor</option>
+        <option value="1">G major / E minor</option>
+        <option value="2">D major / B minor</option>
+        <option value="3">A major / F♯ minor</option>
+        <option value="4">E major / C♯ minor</option>
+        <option value="5">B major / G♯ minor</option>
+        <option value="6">F♯ major / D♯ minor</option>
+        <option value="7">C♯ major / A♯ minor</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field__label">Time</span>
+      <select id="meter">
+        <option value="4/4" selected>4/4</option>
+        <option value="3/4">3/4</option>
+        <option value="2/4">2/4</option>
+        <option value="6/8">6/8</option>
+        <option value="9/8">9/8</option>
+        <option value="12/8">12/8</option>
+        <option value="2/2">2/2</option>
+        <option value="5/4">5/4</option>
+        <option value="7/8">7/8</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field__label">Clef</span>
+      <select id="clef">
+        <option value="treble" selected>Treble</option>
+        <option value="bass">Bass</option>
+        <option value="alto">Alto</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field__label">Composer</span>
+      <input id="composer" type="text" placeholder="optional" spellcheck="false">
+    </label>
+  </div>
+
+  <div class="panel__actions">
+    <button class="btn" data-action="add-bar">Add bar</button>
+    <button class="btn" data-action="remove-bar">Remove last bar</button>
+    <span class="panel__sep"></span>
+    <button class="btn" data-action="import">Import MusicXML</button>
+    <button class="btn" data-action="export-musicxml">Export MusicXML</button>
+    <button class="btn" data-action="export-mei">Export MEI</button>
+    <button class="btn" data-action="export-midi">Export MIDI</button>
+    <span class="panel__sep"></span>
+    <button class="btn" data-action="save-cloud">Save to cloud</button>
+    <button class="btn" data-action="open-cloud">Open…</button>
+    <button class="btn btn--quiet" data-action="new">New score</button>
+  </div>
+  <input id="file" type="file" accept=".xml,.musicxml,.mxl,text/xml,application/xml" hidden>
+</aside>
+
+<main id="sheet" class="sheet" tabindex="0" aria-label="Score"></main>
+
+<footer class="bar bar--palette" id="palette">
+  <div class="pal pal--durations" role="group" aria-label="Note value"></div>
+
+  <div class="pal" role="group" aria-label="Modifiers">
+    <button class="pad" data-dot title="Dotted (.)"><span class="pad__dot">.</span></button>
+    <button class="pad" data-tie title="Tie (T)">
+      <svg viewBox="0 0 24 14" class="pad__svg"><path d="M3 4c4 6 14 6 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="pal" role="group" aria-label="Accidentals">
+    <button class="pad pad--glyph" data-accid="s" title="Sharp (S)">♯</button>
+    <button class="pad pad--glyph" data-accid="f" title="Flat (F)">♭</button>
+    <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
+  </div>
+
+  <div class="pal" role="group" aria-label="Rest and delete">
+    <button class="pad" data-rest title="Rest (R)">
+      <svg viewBox="0 0 24 24" class="pad__svg"><path d="M8 5l4 5-3 2.4 4 2.6-1 4 .6-4.6-4.4-2.2 3-2.2z" fill="currentColor"/></svg>
+    </button>
+    <button class="pad" data-delete title="Delete (⌫)">
+      <svg viewBox="0 0 24 24" class="pad__svg"><path d="M9 4h6m-9 3h12M8.5 7l.8 12h5.4l.8-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <p class="hint" id="hint">Tap a staff line to place a note</p>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

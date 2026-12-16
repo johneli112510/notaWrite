@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "notawrite",
+  "main": "./worker/index.js",
+  "compatibility_date": "2026-12-16",
+
+  // The app shell and every static file are served straight from the edge.
+  // Only /api/* costs a Worker invocation.
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Cloud save is optional. As shipped, these two lines are commented out and
+  // `npx wrangler deploy` works on its own - the app runs fully in the browser
+  // and autosaves there. Running ./setup.sh creates the bucket and database and
+  // uncomments them for you. See INSTALL.md.
+  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "notawrite-media" }],
+  // "d1_databases": [{ "binding": "DB", "database_name": "notawrite", "database_id": "PASTE_FROM_SETUP" }],
+
+  // Uncomment once the DNS record exists in this Cloudflare account.
+  // "routes": [{ "pattern": "notawrite.eligioardales.app", "custom_domain": true }],
+
+  "observability": { "enabled": true }
+}

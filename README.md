@@ -1,0 +1,136 @@
+# notaWrite
+
+Music notation you write on an iPad: tap the staff to place notes, hear them back,
+export MusicXML. A Progressive Web App on Cloudflare Workers — no App Store, no
+build step, no recurring platform fee.
+
+This is **phase 1 of 6** from the build spec: a working notation editor with
+playback, sync and MusicXML in both directions. Handwriting recognition is
+phase 4 and is not here yet, by design — see *What comes next*.
+
+---
+
+## What works today
+
+- **Tap entry.** Tap anywhere on a staff to place a note at that pitch, including
+  three ledger lines above and below. Tap an existing note to select it.
+- **Real engraving.** Verovio handles beaming, spacing, collision avoidance and
+  page layout. The notation is publication quality, not a hand-rolled approximation.
+- **Exact durations.** Rationals throughout, never floats, so tuplets and dotted
+  ties stay correct.
+- **Undo and redo** over an operation log, not snapshots — the same log that will
+  carry sync and, later, a replayable writing history.
+- **Playback** with a moving highlight, driven by Verovio's own timemap, so tempo,
+  ties, dots and meter changes are resolved before audio sees them.
+- **Bar checking.** A bar that overflows its time signature is marked; an empty
+  bar you have not written in yet is left alone.
+- **MusicXML in and out** — the format your OMR server speaks.
+- **MEI and MIDI export.**
+- **Offline.** Everything including the engraver is served from your own origin
+  and cached, so the app works on a plane.
+- **Autosave** to the browser, plus optional cloud save to R2 and D1.
+
+## Keyboard
+
+| Key | Does |
+|---|---|
+| `1`–`6` | Whole, half, quarter, eighth, sixteenth, thirty-second |
+| `.` | Toggle dot |
+| `T` | Toggle tie |
+| `R` | Rest mode |
+| `S` `F` `N` | Sharp, flat, natural |
+| `↑` `↓` | Move the selected note by step (`⇧` for an octave) |
+| `←` `→` | Move the selection |
+| `⌫` | Delete |
+| `Space` | Play / stop |
+| `⌘Z` / `⇧⌘Z` | Undo / redo |
+| `⌘S` | Save to cloud |
+
+## Install and deploy
+
+See **[INSTALL.md](INSTALL.md)** for the full walkthrough, including putting it
+on the iPad's Home Screen and what to do when something fails.
+
+The short version, which is genuinely the whole thing:
+
+```bash
+npx wrangler login
+npx wrangler deploy
+```
+
+Cloud save is optional and adds one command — `./setup.sh` — before that.
+
+## Run it locally
+
+```bash
+npx wrangler dev
+```
+
+There is no build step. The client is plain ES modules; the browser loads them
+as written, which is also why `wrangler deploy` needs nothing but the files.
+
+## Layout
+
+```
+worker/index.js          API only: /api/* . Never parses notation.
+public/
+  index.html             the shell
+  css/app.css
+  vendor/                Verovio, vendored so the app engraves offline
+  js/
+    model/
+      rational.js        exact fractions for durations
+      score.js           the score graph - the single source of truth
+      ops.js             every mutation, with its own inverse
+      history.js         undo and redo over the op log
+    render/
+      mei.js             model to MEI, for Verovio
+      musicxml.js        MusicXML in and out
+      engraver.js        Verovio wrapper, staff geometry
+    ui/editor.js         clicks and keys to operations
+    audio/playback.js    timemap to Web Audio
+    app.js               wiring
+schema.sql               D1: an index of scores. The notation lives in R2.
+setup.sh                 optional: turns on cloud save
+INSTALL.md               install, deploy, iPad, troubleshooting
+```
+
+### How the pieces fit
+
+The score model is the only source of truth. MEI is generated for rendering,
+MusicXML for exchange, and a timemap for playback — none of them is ever held as
+the live document. The Worker stores bytes and resolves share links; it does not
+understand notation. That is what keeps deployment to one command.
+
+## What comes next
+
+| Phase | Work | Gate to pass |
+|---|---|---|
+| ~~1~~ | ~~Editable score~~ | ~~done~~ |
+| ~~2~~ | ~~Playback~~ | placeholder synth; swap in sampled instruments |
+| 3 | Sync and offline | an edit survives a reload on a second device |
+| 4 | Handwriting | 80% symbol accuracy on your own hand |
+| 5 | Import and export | OMR server wired to PDF import |
+| 6 | Score craft | parts, multi-voice, page layout, share links |
+
+**Phase 2 finish.** `playback.js` has one function, `voice()`, that makes a sound.
+Replacing its body with a sampler is the whole job; nothing else moves. Use
+[VCSL](https://github.com/sgossner/VCSL) or
+[VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) — both
+CC0, so they can be shipped and sold. Convert to 48 kHz Opus, keep one or two
+articulations per instrument, store under `samples/` in R2 and cache on first play.
+
+**Phase 4 note.** Pen recognition does not reuse the OMR server. Strokes are
+classified on device from [HOMUS](https://grfia.dlsi.ua.es/homus/) trajectory
+data; the OMR server keeps the PDF and photo import path, where latency does not
+matter. Confirm HOMUS's terms with its author before shipping a commercial model,
+and do not train on MUSCIMA++ or CVC-MUSCIMA — both are CC BY-NC-SA.
+
+## Licences
+
+- **notaWrite** — yours.
+- **Verovio** (`public/vendor/`) — LGPL-3.0-only, vendored unmodified from npm
+  `verovio@6.4.1`. Shipping it unchanged alongside your own code, where it can be
+  swapped for another build, is what LGPL asks. Keep this note, and do not edit
+  that file in place; to upgrade, replace it wholesale from npm.
+- Sample libraries are not bundled yet; pick CC0 ones as above.
