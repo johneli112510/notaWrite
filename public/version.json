@@ -1,5 +1,5 @@
 {
   "version": "0.3.0",
-  "build": 1,
-  "notes": "Plain notation app: opens .mxl and .musicxml. No native app, no CI."
+  "build": 2,
+  "notes": "No npm dependencies, no lock file: the Cloudflare build installs nothing."
 }

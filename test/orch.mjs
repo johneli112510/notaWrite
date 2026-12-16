@@ -1,0 +1,15 @@
+import verovio from 'verovio';
+const { templateById } = await import('../public/js/model/templates.js');
+const S = await import('../public/js/model/score.js');
+const { scoreToMei } = await import('../public/js/render/mei.js');
+const score = templateById('orchestra').build(1);
+score.parts.forEach((p,i)=>p.measures[0].voices[0].elements.push(S.makeNote({pname:'c',oct:4,dur:1})));
+await new Promise(r => { verovio.module.onRuntimeInitialized = r; });
+const tk = new verovio.toolkit();
+tk.setOptions({ scale: 40, pageWidth: 2400, adjustPageHeight: true, footer:'none', header:'none', svgViewBox:true, svgHtml5:true, spacingStaff: 4 });
+tk.loadData(scoreToMei(score));
+const svg = tk.renderToSVG(1);
+const labels = [...svg.matchAll(/<text[^>]*>([^<]{3,24})<\/text>/g)].map(m=>m[1].trim()).filter(t=>/[A-Za-z]/.test(t));
+console.log('text labels drawn:', [...new Set(labels)].join(' | '));
+console.log('group symbols:', (svg.match(/class="grpSym/g)||[]).length);
+console.log('log:', tk.getLog().trim() || '(clean)');

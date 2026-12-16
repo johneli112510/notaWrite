@@ -1,15 +1,12 @@
 {
   "name": "notawrite",
-  "version": "0.1.0",
-  "description": "Music notation you write on an iPad. PWA on Cloudflare Workers.",
-  "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "setup": "./setup.sh"
-  },
+  "version": "0.3.0",
+  "description": "Music notation on an iPad. A PWA on Cloudflare Workers.",
   "private": true,
   "type": "module",
-  "devDependencies": {
-    "wrangler": "^4"
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "setup": "./setup.sh"
   }
 }

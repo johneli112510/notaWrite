@@ -132,6 +132,7 @@ public/
     app.js               wiring
 schema.sql               D1: an index of scores. The notation lives in R2.
 tools/bump.mjs           advances the build number, names the zip
+package.json             three convenience scripts - no dependencies at all
 setup.sh                 optional: turns on cloud save
 INSTALL.md               install, deploy, iPad, troubleshooting
 ```

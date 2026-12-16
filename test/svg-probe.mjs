@@ -1,0 +1,15 @@
+import verovio from 'verovio';
+const S = await import('../public/js/model/score.js');
+const { scoreToMei } = await import('../public/js/render/mei.js');
+const score = S.makeScore({ title: 'probe' });
+score.parts[0].measures[0].voices[0].elements.push(S.makeNote({ pname: 'e', oct: 4, dur: 4 }));
+await new Promise((res) => { verovio.module.onRuntimeInitialized = res; });
+const tk = new verovio.toolkit();
+tk.setOptions({ scale: 40, pageWidth: 1600, adjustPageHeight: true, footer: 'none', header: 'none' });
+tk.loadData(scoreToMei(score));
+const svg = tk.renderToSVG(1);
+const staffIdx = svg.indexOf('class="staff"');
+console.log('--- staff region ---');
+console.log(svg.slice(staffIdx - 60, staffIdx + 900));
+console.log('--- svg root ---');
+console.log(svg.slice(0, 300));

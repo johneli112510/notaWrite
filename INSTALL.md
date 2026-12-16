@@ -280,6 +280,22 @@ hard because it is 7 MB and pinned to a version. If you ever replace it, bump
 
 ## When something goes wrong
 
+### "npm ci can only install packages when your package.json and package-lock.json are in sync"
+
+Cloudflare's build runs `npm clean-install` whenever it finds a lock file, and
+that command refuses outright if the lock file and the manifest disagree — it
+will not quietly fix the difference.
+
+This project has **no dependencies**, so the simplest cure is also the right
+one: there is no `package-lock.json` in it, and `package.json` declares nothing
+to install. The app imports nothing from npm — Verovio is vendored in
+`public/vendor/` — and `wrangler` is run through `npx`, which fetches it on
+demand rather than installing it into the project.
+
+If you ever run `npm install` and it writes a lock file, delete it again. A lock
+file with nothing to lock has no upside here and is one more thing that can
+drift out of step.
+
 **`Unsupported Node.js version` / wrangler won't start**
 Node is older than 22.19. Check with `node -v` and upgrade.
 

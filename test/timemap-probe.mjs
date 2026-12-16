@@ -1,0 +1,17 @@
+import verovio from 'verovio';
+const S = await import('../public/js/model/score.js');
+const { scoreToMei } = await import('../public/js/render/mei.js');
+const score = S.makeScore({ title: 'probe' });
+score.scoreDef.tempo = 120;
+const v = score.parts[0].measures[0].voices[0];
+v.elements.push(S.makeNote({ pname: 'c', oct: 4, dur: 4 }));
+v.elements.push(S.makeNote({ pname: 'd', oct: 4, dur: 4 }));
+v.elements.push(S.makeNote({ pname: 'e', oct: 4, dur: 2 }));
+await new Promise((res) => { verovio.module.onRuntimeInitialized = res; });
+const tk = new verovio.toolkit();
+tk.setOptions({ scale: 40, pageWidth: 1600, adjustPageHeight: true, footer:'none', header:'none', svgViewBox: true, svgHtml5: true });
+tk.loadData(scoreToMei(score));
+tk.renderToSVG(1);
+const tm = tk.renderToTimemap({ includeMeasures: true, includeRests: true });
+console.log(JSON.stringify(tm, null, 1).slice(0, 1200));
+console.log('--- ids ---', v.elements.map(e=>e.id).join(','));

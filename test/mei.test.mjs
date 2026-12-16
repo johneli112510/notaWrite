@@ -1,0 +1,31 @@
+import verovio from 'verovio';
+const S = await import('../public/js/model/score.js');
+const { scoreToMei } = await import('../public/js/render/mei.js');
+
+const score = S.makeScore({ title: 'notaWrite smoke test', composer: 'E. Ardales' });
+score.scoreDef.keySig = 2;
+const v = score.parts[0].measures[0].voices[0];
+v.elements.push(S.makeNote({ pname: 'c', oct: 4, dur: 4 }));
+v.elements.push(S.makeNote({ pname: 'e', oct: 4, dur: 8 }));
+v.elements.push(S.makeNote({ pname: 'g', oct: 4, dur: 8, accid: 's' }));
+v.elements.push(S.makeRest({ dur: 4 }));
+v.elements.push(S.makeNote({ pname: 'b', oct: 4, dur: 4, dots: 0 }));
+const v2 = score.parts[0].measures[1].voices[0];
+v2.elements.push(S.makeChord({ notes: [{pname:'c',oct:4},{pname:'e',oct:4},{pname:'g',oct:4}], dur: 2 }));
+v2.elements.push(S.makeNote({ pname: 'a', oct: 4, dur: 4, dots: 1 }));
+v2.elements.push(S.makeNote({ pname: 'g', oct: 4, dur: 8 }));
+
+const mei = scoreToMei(score);
+await new Promise((res) => { verovio.module.onRuntimeInitialized = res; });
+const tk = new verovio.toolkit();
+tk.setOptions({ scale: 40, pageWidth: 2100, adjustPageHeight: true, footer: 'none', header: 'none', breaks: 'auto' });
+const ok = tk.loadData(mei);
+console.log('loadData ok:', ok);
+console.log('pages:', tk.getPageCount());
+const svg = tk.renderToSVG(1);
+console.log('svg bytes:', svg.length);
+const firstNoteId = v.elements[0].id;
+console.log('model id present in svg:', svg.includes(firstNoteId));
+console.log('log:', tk.getLog().trim() || '(clean)');
+const midi = tk.renderToMIDI();
+console.log('midi base64 bytes:', midi.length);
