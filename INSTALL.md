@@ -326,7 +326,10 @@ Open the app and run through this. It takes a minute.
       with its own stems, and bar 1 still refuses a fifth beat.
 - [ ] Reloading the page brings the score back.
 - [ ] Turning off Wi-Fi and reloading still opens the app.
-- [ ] The bottom of **Score settings** shows a build line.
+- [ ] The bottom of **Score settings** shows a build line ending in
+      `audio running @ 44100Hz` once you have pressed Play. If it still says
+      `suspended` or `not started` after pressing Play, the system refused the
+      audio engine — that is the thing to report, not "no sound".
 
 If all of those pass, the install is sound.
 

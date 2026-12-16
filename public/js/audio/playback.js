@@ -70,9 +70,47 @@ export class Playback {
       this.master.connect(this.wet);
       this.wet.connect(this.reverb);
       this.reverb.connect(this.ctx.destination);
+
+      // A WKWebView does not always bring its audio unit up for a Web Audio
+      // graph alone. Playing one silent sample inside the gesture that created
+      // the context does bring it up, and costs nothing when it was not needed.
+      try {
+        const source = this.ctx.createBufferSource();
+        source.buffer = this.ctx.createBuffer(1, 1, 22050);
+        source.connect(this.ctx.destination);
+        source.start(0);
+      } catch (_) { /* older engines refuse a one-frame buffer */ }
+
+      this.watchForSuspension();
     }
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+
+    // resume() must be called in the same task as the gesture, so it is not
+    // awaited behind anything else.
+    if (this.ctx.state !== 'running') {
+      try { await this.ctx.resume(); } catch (_) { /* reported by audioState */ }
+    }
     return this.ctx;
+  }
+
+  /// iOS suspends the context when the app goes to the background and does not
+  /// always bring it back, which looks exactly like playback being broken. A
+  /// context that is awake again on return costs nothing; one that is not makes
+  /// the next Play silent.
+  watchForSuspension() {
+    const wake = () => {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    window.addEventListener('pageshow', wake);
+    window.addEventListener('focus', wake);
+  }
+
+  /// What the audio engine is actually doing, for the diagnostics line. The
+  /// native shell cannot be debugged from here, so the app has to be able to
+  /// say where it got stuck.
+  get audioState() {
+    if (!this.ctx) return 'not started';
+    return `${this.ctx.state} @ ${Math.round(this.ctx.sampleRate)}Hz`;
   }
 
   // One sounding note. Replace the body to move to sampled instruments: the

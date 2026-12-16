@@ -1,5 +1,5 @@
 {
   "version": "0.2.0",
-  "build": 2,
-  "notes": "Drag a note to change its pitch; pencil no longer pans the page."
+  "build": 3,
+  "notes": "Native audio session fixes; audio state shown in Score settings."
 }

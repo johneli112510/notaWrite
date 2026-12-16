@@ -1,11 +1,14 @@
 import SwiftUI
-import AVFoundation
 import UIKit
 
 @main
 struct notaWriteApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
-        Self.configureAudio()
+        // The category can be set this early; activating it cannot, so that
+        // waits for the scene to become active. See AudioSession.swift.
+        AudioSession.shared.configure()
     }
 
     var body: some Scene {
@@ -21,19 +24,10 @@ struct notaWriteApp: App {
                     UIApplication.shared.isIdleTimerDisabled = false
                 }
         }
-    }
-
-    /// `.playback` is what makes audio ignore the ring/silent switch and keep
-    /// going in the background. Inside Safari a web app cannot ask for this,
-    /// which is the single clearest thing the native shell buys.
-    private static func configureAudio() {
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [])
-            try session.setActive(true, options: [])
-        } catch {
-            // Not fatal: playback still works through the default session.
-            NSLog("notaWrite: could not configure the audio session - \(error.localizedDescription)")
+        .onChange(of: scenePhase) { phase in
+            // Every return to the foreground reasserts the session, because
+            // anything that took it while we were away left it deactivated.
+            if phase == .active { AudioSession.shared.activate() }
         }
     }
 }

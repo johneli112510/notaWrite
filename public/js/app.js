@@ -737,7 +737,13 @@ async function togglePlay() {
   const timemap = editor.engraver.timemap || [];
   cursorFrames = buildCursorFrames(timemap);
   const scheduled = await playback.play(history.score, timemap);
-  if (!scheduled) { toast('Nothing to play yet'); return; }
+  if (!scheduled) {
+    // Two very different failures look the same from the outside: an empty
+    // score, and an audio engine the system never let start.
+    const state = playback.audioState;
+    toast(state.startsWith('running') ? 'Nothing to play yet' : `Audio did not start (${state})`);
+    return;
+  }
   setPlayButton(true);
 }
 
@@ -878,6 +884,7 @@ async function showBuild() {
   } catch (_) { /* a missing version.json is not worth a visible error */ }
 
   if (native) parts.push(`app ${native.version} (${native.build})`);
+  parts.push(`audio ${playback.audioState}`);
 
   try {
     const res = await fetch(api('/api/version'), { cache: 'no-store' });
