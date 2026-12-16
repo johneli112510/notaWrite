@@ -442,7 +442,10 @@ body {
   touch-action: pan-y;
   z-index: 3;
 }
-.ink.is-on { pointer-events: auto; cursor: crosshair; }
+/* While the pencil is live the browser must not pan this layer: the pen would
+   drag the page out from under the stroke. Finger scrolling is driven from
+   inkcanvas.js instead. */
+.ink.is-on { pointer-events: auto; cursor: crosshair; touch-action: none; }
 
 /* While the pencil is active the staff itself is not a tap target. */
 .sheet.is-inking g.staff { cursor: default; }
@@ -604,3 +607,24 @@ body {
 }
 
 #lyric-input { font-size: 16px; } /* 16px keeps iOS from zooming the page on focus */
+
+/* A note being dragged to a new pitch. */
+g.note.is-dragging, g.chord.is-dragging { opacity: 0.85; }
+
+.pitch-chip {
+  position: fixed;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.pitch-chip[hidden] { display: none; }

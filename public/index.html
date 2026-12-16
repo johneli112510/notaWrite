@@ -90,6 +90,7 @@
 </aside>
 
 <main id="sheet" class="sheet" tabindex="0" aria-label="Score"></main>
+<div id="pitch-chip" class="pitch-chip" hidden aria-live="polite"></div>
 
 <footer class="bar bar--palette" id="palette">
   <nav class="tabs" role="tablist" aria-label="Tools">
@@ -105,6 +106,17 @@
   <div class="tabwrap">
     <!-- Notes -->
     <div class="tabpanel is-on" data-panel="notes" role="tabpanel">
+      <div class="pal" role="group" aria-label="Move the selected note">
+        <button class="pad" data-step="1" title="Up a step (↑)" aria-label="Up a step">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M12 19V6M6 12l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad" data-step="-1" title="Down a step (↓)" aria-label="Down a step">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M12 5v13M6 12l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad pad--text" data-step="7" title="Up an octave" aria-label="Up an octave">8va</button>
+        <button class="pad pad--text" data-step="-7" title="Down an octave" aria-label="Down an octave">8vb</button>
+      </div>
+
       <div class="pal" role="group" aria-label="Voice" id="voice-pads">
         <span class="pal__label">Voice</span>
         <button class="pad pad--text is-on" data-voice="0" aria-pressed="true">1</button>

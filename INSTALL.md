@@ -306,6 +306,11 @@ Open the app and run through this. It takes a minute.
 - [ ] Tapping between the staff lines places a note at that pitch.
 - [ ] Tapping a note selects it; it turns blue.
 - [ ] `↑` and `↓` move the selected note by step.
+- [ ] **Drag a note up or down** — on any bar, including the last. A chip names
+      the pitch while you drag, and the note lands where you let go.
+- [ ] The **▲ ▼ 8va 8vb** buttons in the Notes tab move the selected note.
+- [ ] With the pencil on, **dragging with a finger scrolls** the score, and
+      **drawing with the pencil does not move the page**.
 - [ ] **Play** sounds the notes and highlights them in amber as they pass.
 - [ ] **Score settings → Export MusicXML** downloads a file.
 - [ ] **Score settings** lists the staves, and **Add staff** adds one.

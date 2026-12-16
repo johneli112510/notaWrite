@@ -12,6 +12,9 @@ phase 4 and is not here yet, by design — see *What comes next*.
 
 ## What works today
 
+- **Pencil writes, finger scrolls.** While the pencil is active the page cannot
+  be panned by the pen, so a stroke never gets dragged out from under itself. A
+  finger still scrolls the score, and a finger tap still selects.
 - **Pencil entry.** Draw a notehead and a stem; pause, and it becomes notation
   on the right staff at the right pitch. A filled head gives a crotchet, a
   hollow one a minim, flags shorten it further. Accidentals, dots, rests, ties
@@ -24,6 +27,12 @@ phase 4 and is not here yet, by design — see *What comes next*.
   highlighted; tap any staff in the score to switch to it.
 - **Tap entry.** Tap anywhere on a staff to place a note at that pitch, including
   three ledger lines above and below. Tap an existing note to select it.
+- **Drag a note to change its pitch.** Any note, in any bar, in any voice. The
+  note follows your finger by step and a chip names the pitch as it moves, since
+  noteheads sit too close together to judge by eye. There are also step and
+  octave buttons for precision, because no iPad has arrow keys. The whole drag
+  is one undo step, and the score is re-engraved once on release rather than on
+  every frame.
 - **Real engraving.** Verovio handles beaming, spacing, collision avoidance and
   page layout. The notation is publication quality, not a hand-rolled approximation.
 - **Exact durations.** Rationals throughout, never floats, so tuplets and dotted

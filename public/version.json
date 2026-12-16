@@ -1,5 +1,5 @@
 {
   "version": "0.2.0",
-  "build": 1,
-  "notes": "Lyrics with verses and hyphenation; up to four voices per staff."
+  "build": 2,
+  "notes": "Drag a note to change its pitch; pencil no longer pans the page."
 }

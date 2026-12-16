@@ -196,9 +196,10 @@ export class Editor {
 
     const hit = event.target.closest('g.note, g.rest, g.chord');
     if (hit && hit.dataset.id) {
-      // Clicking an existing element selects it; it does not add anything.
+      // Tapping an existing element selects it; it does not add anything.
       this.select(hit.dataset.id);
       event.preventDefault();
+      this.beginPitchDrag(event, hit);
       return;
     }
 
@@ -207,6 +208,85 @@ export class Editor {
     event.preventDefault();
     this.insertAtPoint(staffEl, event.clientX, event.clientY);
   }
+
+  /// Drag a note up or down to change its pitch. This is the only way to do it
+  /// without a hardware keyboard, so it has to work on any note in any bar and
+  /// any voice - which it does, because it edits whatever was tapped.
+  ///
+  /// The note is moved with an SVG transform while the finger is down rather
+  /// than re-engraved on every frame: Verovio relays out the whole score, which
+  /// is far too slow to do per pointer move. The real edit lands once, on
+  /// release, so the whole drag is a single undo step.
+  beginPitchDrag(event, node) {
+    const hit = findElement(this.score, node.dataset.id);
+    if (!hit || hit.element.kind === 'rest') return;
+
+    const staffEl = node.closest('g.staff');
+    const geo = staffEl && staffGeometry(staffEl);
+    const start = staffEl && toStaffSpace(staffEl, event.clientX, event.clientY);
+    if (!geo || !start || !geo.halfStep) return;
+
+    // A chord moves as a whole, so its lowest note sets the floor and its
+    // highest the ceiling.
+    const indices = hit.element.kind === 'chord'
+      ? hit.element.notes.map((n) => diatonicIndex(n.pname, n.oct))
+      : [diatonicIndex(hit.element.pname, hit.element.oct)];
+    const lowest = Math.min(...indices);
+    const highest = Math.max(...indices);
+
+    const drag = {
+      node, geo, staffEl, startY: start.y, steps: 0, moved: false,
+      min: MIN_INDEX - lowest, max: MAX_INDEX - highest,
+    };
+    this.drag = drag;
+
+    const onMove = (move) => {
+      const at = toStaffSpace(drag.staffEl, move.clientX, move.clientY);
+      if (!at) return;
+      const steps = clamp(
+        Math.round((drag.startY - at.y) / drag.geo.halfStep), drag.min, drag.max,
+      );
+      if (steps === drag.steps) return;
+      drag.steps = steps;
+      drag.moved = true;
+      // Up the staff is down in SVG coordinates.
+      drag.node.setAttribute('transform', `translate(0,${-steps * drag.geo.halfStep})`);
+      drag.node.classList.add('is-dragging');
+      this.onPitchDrag(steps);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      this.drag = null;
+      drag.node.removeAttribute('transform');
+      drag.node.classList.remove('is-dragging');
+      this.onPitchDrag(null);
+      if (drag.moved && drag.steps !== 0) this.transposeSelection(drag.steps);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+
+  /// What the selected note would be called after moving by `steps`, for the
+  /// readout during a drag. A chord reports its lowest note.
+  pitchAfter(steps) {
+    if (!this.selection) return '';
+    const hit = findElement(this.score, this.selection);
+    if (!hit || hit.element.kind === 'rest') return '';
+    const el = hit.element;
+    const base = el.kind === 'chord'
+      ? Math.min(...el.notes.map((n) => diatonicIndex(n.pname, n.oct)))
+      : diatonicIndex(el.pname, el.oct);
+    const { pname, oct } = fromDiatonicIndex(clamp(base + steps, MIN_INDEX, MAX_INDEX));
+    return `${pname.toUpperCase()}${oct}`;
+  }
+
+  /// Set by the app to show what pitch a drag has reached. Null ends it.
+  onPitchDrag() {}
 
   insertAtPoint(staffEl, clientX, clientY) {
     const staffId = staffEl.dataset.id || '';

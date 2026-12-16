@@ -6,6 +6,7 @@ import { loadModel } from './classify.js';
 import { makeNote, makeRest } from '../model/score.js';
 
 const GROUP_PAUSE_MS = 520;      // pen up this long closes the symbol
+const TAP_SLOP = 8;              // a finger moving less than this was a tap
 const MIN_POINTS = 3;
 const TRAINING_KEY = 'notawrite.corrections.v1';
 
@@ -85,8 +86,12 @@ export class InkCanvas {
     if (!this.accepts(event)) {
       // The canvas sits on top of the score, so a finger tap would otherwise
       // hit nothing. Selecting still works; placing notes does not, which is
-      // the point of pencil mode.
-      if (this.enabled) this.passThrough(event);
+      // the point of pencil mode. A finger drag scrolls the score, which the
+      // browser can no longer do for us while the canvas is live.
+      if (this.enabled) {
+        if (event.pointerType === 'touch') this.beginFingerPan(event);
+        else this.passThrough(event);
+      }
       return;
     }
     event.preventDefault();
@@ -125,6 +130,42 @@ export class InkCanvas {
 
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.finish(), GROUP_PAUSE_MS);
+  }
+
+  /// Scrolling with a finger while the pencil is active. The browser's own
+  /// panning is off on this canvas so the pen cannot drag the page out from
+  /// under the stroke, so the scroll is driven from here. A finger that barely
+  /// moves is a tap, and selects instead.
+  beginFingerPan(event) {
+    const sheet = this.canvas.closest('.sheet') || this.canvas.parentElement;
+    if (!sheet) { this.passThrough(event); return; }
+
+    const startY = event.clientY;
+    const startX = event.clientX;
+    const fromTop = sheet.scrollTop;
+    const fromLeft = sheet.scrollLeft;
+    let travelled = 0;
+
+    const onMove = (move) => {
+      if (move.pointerId !== event.pointerId) return;
+      const dy = move.clientY - startY;
+      const dx = move.clientX - startX;
+      travelled = Math.max(travelled, Math.abs(dy), Math.abs(dx));
+      sheet.scrollTop = fromTop - dy;
+      sheet.scrollLeft = fromLeft - dx;
+    };
+
+    const onUp = (up) => {
+      if (up.pointerId !== event.pointerId) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (travelled < TAP_SLOP) this.passThrough(event);
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 
   passThrough(event) {

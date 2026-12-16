@@ -63,6 +63,7 @@ async function boot() {
   wireTabs();
   wireLyrics();
   wireVoices();
+  wireNoteMoves();
   wireChrome();
   wireStaves();
   wireBarInspector();
@@ -960,6 +961,28 @@ function wireLyrics() {
     field.value = '';
     field.focus();
   });
+}
+
+/// Moving a selected note without a keyboard: buttons for precision, dragging
+/// for speed. Both end up in the same place, so either works in any bar.
+function wireNoteMoves() {
+  document.querySelectorAll('[data-step]').forEach((pad) => {
+    pad.addEventListener('click', () => {
+      if (!editor.selection) { toast('Tap a note first'); return; }
+      editor.transposeSelection(Number(pad.dataset.step));
+    });
+  });
+
+  // While a note is being dragged, say what pitch it has reached - on a small
+  // staff the noteheads are too close together to judge by eye.
+  const chip = $('#pitch-chip');
+  editor.onPitchDrag = (steps) => {
+    if (steps === null || !editor.selection) { chip.hidden = true; return; }
+    const name = editor.pitchAfter(steps);
+    if (!name) { chip.hidden = true; return; }
+    chip.textContent = name;
+    chip.hidden = false;
+  };
 }
 
 /// A second voice is what puts two parts on one staff, each with its own stems.
