@@ -7,10 +7,10 @@
 // what we can measure only adds error.
 
 import { classify, isLoaded } from './classify.js';
-import { boundsOf } from './features.js';
+import { boundsOf, pathLength } from './features.js';
 import { staffGeometry, toStaffSpace } from '../render/engraver.js';
 import {
-  findMeasure, fromDiatonicIndex, measureFill, elementDuration, meterAt,
+  clefAt, findMeasure, fromDiatonicIndex, measureFill, elementDuration, meterAt,
 } from '../model/score.js';
 import { Rational, durationToRational } from '../model/rational.js';
 
@@ -146,9 +146,31 @@ function nearestElement(staffEl, score, part, mi, vi, x, maxDistance = Infinity)
 
 // --- reading a group -------------------------------------------------------
 
+// A loop and a straight stem may be written without lifting the pen.
+// Try either end. Require a return to the loop start and a narrow tail.
+function splitJoinedNote(stroke, gap) {
+  if (stroke.length < 8 || boundsOf([stroke]).h < 2*gap) return [stroke];
+  for (const pts of [stroke, [...stroke].reverse()]) {
+    const a = pts[0], z = pts.at(-1);
+    let minX = z.x, maxX = z.x;
+    for (let i = pts.length-2; i >= 6; i--) {
+      const p = pts[i];
+      minX = Math.min(minX,p.x);
+      maxX = Math.max(maxX,p.x);
+      if (maxX-minX > 0.48*gap) break;
+      if (Math.abs(z.y-p.y) < 1.6*gap || Math.hypot(p.x-a.x,p.y-a.y) > 0.42*gap) continue;
+      const loop = pts.slice(0,i+1);
+      const {w,h} = boundsOf([loop]);
+      if (w < gap*0.48 || w > gap*2 || h < gap*0.38 || h > gap*1.7) continue;
+      if (pathLength(loop) > 1.15*(w+h)) return [loop,pts.slice(i)];
+    }
+  }
+  return [stroke];
+}
+
 /// What the strokes add up to, before the score gets a say.
 function readGroup(strokes, geo) {
-  const perStroke = strokes.map((stroke) => {
+  const perStroke = strokes.flatMap(s => splitJoinedNote(s,geo.gap)).map((stroke) => {
     const guesses = classify([stroke]);
     const b = boundsOf([stroke]);
     return { stroke, guesses, top: guesses[0], bounds: b };
@@ -160,7 +182,23 @@ function readGroup(strokes, geo) {
   // A vertical line is a stem or a barline, and only the staff can say which:
   // a barline spans the staff, a stem hangs off a notehead.
   for (const item of perStroke) {
-    const label = item.top && item.top.label;
+    const {w,h} = item.bounds;
+    const gap = geo.gap;
+    // Normalisation loses physical size. Use it to disambiguate loops,
+    // dots and nearly straight pen strokes at any rendering scale.
+    if (w < gap*0.43 && h < gap*0.43) { item.resolved = 'dot'; continue; }
+    if (w >= gap*0.48 && w <= gap*2.2 && h >= gap*0.38 && h <= gap*1.85 &&
+        w/h >= 0.55 && w/h <= 2.8) {
+      const length = pathLength(item.stroke);
+      const start = item.stroke[0], end = item.stroke.at(-1);
+      const perimeter = Math.PI * (w+h)/2;
+      if (length > perimeter*1.32 || (length > perimeter*0.68 &&
+          Math.hypot(end.x-start.x,end.y-start.y) < Math.max(w,h)*0.52)) {
+        item.resolved = length > perimeter*1.32 ? 'notehead-filled' : 'notehead-hollow';
+        continue;
+      }
+    }
+    const label = h > gap*1.4 && w/h < 0.18 ? 'stem' : item.top?.label;
     if (label !== 'stem' && label !== 'barline') continue;
     const spaces = item.bounds.h / (geo.gap || 1);
     const spansStaff = item.bounds.minY <= geo.topY + geo.gap * 0.6
@@ -172,9 +210,25 @@ function readGroup(strokes, geo) {
     if (!item.resolved) item.resolved = item.top ? item.top.label : null;
   }
 
+  // Short curved strokes leaving the free end of a stem are flags.
+  const stem = perStroke.find(i => ['stem','barline'].includes(i.resolved));
+  const head = perStroke.find(i => NOTEHEADS.has(i.resolved));
+  if (stem && head) {
+    const b = stem.bounds, gap = geo.gap;
+    const up = (head.bounds.minY+head.bounds.maxY) > b.minY+b.maxY;
+    const end = up ? b.minY : b.maxY;
+    for (const i of perStroke) {
+      if (i === head || i === stem || NOTEHEADS.has(i.resolved)) continue;
+      const f = i.bounds;
+      if (f.w > gap*0.3 && f.w < gap*1.75 && f.h > gap*0.48 && f.h < gap*2.4 &&
+          Math.abs(f.minX-b.minX) < gap*0.5 &&
+          Math.abs((up ? f.minY : f.maxY)-end) < gap*0.85) i.resolved = 'flag';
+    }
+  }
+
   const labels = perStroke.map((i) => i.resolved);
   const heads = perStroke.filter((i) => NOTEHEADS.has(i.resolved));
-  const stems = labels.filter((l) => l === 'stem').length;
+  const stems = labels.filter((l) => l === 'stem' || (heads.length && l === 'barline')).length;
   const flags = labels.filter((l) => l === 'flag').length;
 
   return { perStroke, whole, labels, heads, stems, flags };
@@ -199,7 +253,7 @@ function durationFrom(read, fallbackDur) {
 function fitToBar(score, part, mi, vi, dur, dots) {
   const { count, unit } = meterAt(score, part, mi);
   const capacity = new Rational(count, unit);
-  const voice = part.measures[mi].voices[vi];
+  const voice = part.measures[mi].voices[vi] || {id:"",elements:[]};
   const used = voice.elements.reduce((acc, el) => acc.add(elementDuration(el)), Rational.zero());
   const room = capacity.sub(used);
   if (room.num <= 0) return { dur, dots, corrected: false };
@@ -268,7 +322,7 @@ export class Recognizer {
     const groups = [];
     let run = null;
     for (const { stroke, b } of items) {
-      const nearInX = run && b.minX <= run.maxX + gap;
+      const nearInX = run && b.minX <= run.maxX + gap * 0.55;
       // Strokes sitting in the same column are parts of one symbol: a chord's
       // noteheads span several staff spaces but share a stem, so they get a
       // taller allowance than two symbols standing side by side. Staves are
@@ -316,11 +370,13 @@ export class Recognizer {
     if (!geo || !local.length) return { kind: 'miss', reason: 'stroke too short' };
 
     const { part, mi } = found;
-    const vi = Math.min(editor.activeVoice, part.measures[mi].voices.length - 1);
-    const voice = part.measures[mi].voices[vi];
+    if (editor.activeVoice > part.measures[mi].voices.length)
+      return {kind:'miss',reason:'Add the previous voice first'};
+    const vi = editor.activeVoice;
+    const voice = part.measures[mi].voices[vi] || {id:"",elements:[]};
 
     // --- scribble out to delete ------------------------------------------
-    if (strokes.length === 1 && isScribble(local)) {
+    if (strokes.length === 1 && boundsOf(local).w > 2.25 * geo.gap && isScribble(local)) {
       const ids = elementsUnder(container, strokes);
       if (ids.length) return { kind: 'erase', ids };
       return { kind: 'miss', reason: 'nothing to erase there' };
@@ -343,7 +399,7 @@ export class Recognizer {
       const notes = [];
       for (const head of read.heads) {
         const hb = head.bounds;
-        const { pname, oct } = pitchAt((hb.minY + hb.maxY) / 2, geo, part.clef);
+        const { pname, oct } = pitchAt((hb.minY + hb.maxY) / 2, geo, clefAt(part, mi));
         const key = `${pname}${oct}`;
         if (seen.has(key)) continue;   // two strokes over one notehead
         seen.add(key);
@@ -375,7 +431,7 @@ export class Recognizer {
     if (read.heads.length) {
       const head = read.heads[0];
       const hb = head.bounds;
-      const { pname, oct } = pitchAt((hb.minY + hb.maxY) / 2, geo, part.clef);
+      const { pname, oct } = pitchAt((hb.minY + hb.maxY) / 2, geo, clefAt(part, mi));
 
       const rawDur = durationFrom(read, editor.armed.dur);
       const dots = read.labels.filter((l) => l === 'dot').length > 0 ? 1 : 0;

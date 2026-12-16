@@ -1,0 +1,46 @@
+import { InkCanvas } from './inkcanvas.js';
+
+export function setupPencil(editor, toast) {
+  const get = id => document.getElementById(id);
+  const toggle = get('pencil'), bar = get('inkbar'), status = get('inkstatus');
+  const ink = new InkCanvas({container:editor.container, editor,
+    onResult: result => { status.textContent = result.message; status.scrollLeft = 0; }});
+  const timing = get('timing');
+  ink.changed = () => {
+    const empty = !ink.strokes.length;
+    for (const id of ['clearink','backstroke','convert']) get(id).disabled = empty;
+    if (empty) status.textContent = 'Draw a notehead and stem on the staff.';
+  };
+  timing.onchange = () => {
+    ink.pause = Number(timing.value);
+    ink.schedule();
+  };
+  timing.onchange();
+  get('penhelp').onclick = () => get('writing').showModal();
+  get('clearink').onclick = () => ink.discard();
+  get('backstroke').onclick = () => { ink.strokes.pop(); ink.redraw(); ink.schedule(); };
+  get('convert').onclick = () => ink.finish(true);
+  toggle.disabled = false;
+  toggle.onclick = async () => {
+    if (ink.strokes.length || ink.current) return toast('Convert or clear your ink first');
+    toggle.disabled = true;
+    try {
+      if (!ink.enabled) await ink.load();
+      const on = !ink.enabled;
+      bar.hidden = !on;
+      toggle.setAttribute('aria-pressed', String(on));
+      document.body.classList.toggle('is-writing', on);
+      ink.setEnabled(on);
+      ink.changed();
+    } catch { toast('Pencil model unavailable. Reconnect and try again.'); }
+    finally { toggle.disabled = false; }
+  };
+  editor.history.onChange(() => {
+    if (ink.current || ink.strokes.length) {
+      ink.discard();
+      status.textContent = 'Score changed · redraw on the updated staff';
+    }
+  });
+  new ResizeObserver(() => ink.resize()).observe(editor.container);
+  return ink;
+}

@@ -657,3 +657,25 @@ body.is-dropping::after {
   text-decoration: underline;
   cursor: pointer;
 }
+
+#pencil[aria-pressed=true] {background:#c6e8ff;color:#122b47}
+#inkbar:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 12px;background:#202837;border-bottom:1px solid #425065}
+#inkbar :is(button,select) {font-size:14px;min-height:38px;min-width:36px;padding:5px 10px;border-radius:8px}
+#timing {background:#151b25;color:white;border:1px solid #536079}
+#inkstatus {flex:1 0 210px;color:#b9daff;font-size:14px;padding:0 6px;white-space:nowrap;overflow:auto}
+#writing {max-width:min(440px,92vw);color:var(--text);background:#272c34;border:1px solid #59606b;padding:22px;border-radius:16px}
+#writing h2 {margin:0}
+#writing b {color:#b9daff}
+#writing::backdrop {background:#0009}
+.ink {display:none;position:fixed;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;z-index:3}
+.ink.is-on {display:block}
+body.is-writing #sheet-hint {display:none}
+@media(max-width:620px){
+  .bar--top {gap:4px;padding-inline:5px}
+  .bar--top .bar__group {gap:3px}
+  .bar--top .title-input {min-width:0;width:100%}
+  .bar--top .bar__group:last-child {flex:none}
+  .bar--top .btn {min-width:34px;padding:4px}
+  #inkbar {padding:5px;gap:4px}
+  #inkbar :is(button,select) {font-size:12px;padding:4px}
+}

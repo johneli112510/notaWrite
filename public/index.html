@@ -26,6 +26,10 @@
   </div>
 
   <div class="bar__group bar__group--center">
+    <button id="pencil" class="btn" aria-label="Pencil" aria-pressed="false" disabled>
+      <svg class="ico" viewBox="0 0 20 20"><path d="M3 13L14 2l4 4L7 17l-5 1zM12 4l4 4M3 13l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span class="btn__label">Pencil</span>
+    </button>
     <button id="play" class="btn btn--primary" aria-label="Play">
       <svg viewBox="0 0 16 16" class="ico"><path d="M4 2.5v11l9-5.5z"/></svg>
       <span class="btn__label">Play</span>
@@ -90,6 +94,25 @@
   <input id="file" type="file" accept=".xml,.musicxml,.mxl,text/xml,application/xml" hidden>
 </aside>
 
+<section hidden id="inkbar" aria-label="Handwriting tools">
+  <select aria-label="Recognition timing" id="timing">
+    <option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
+  </select>
+  <button class="btn" id="backstroke" disabled>Undo stroke</button>
+  <button class="btn btn--primary" id="convert" disabled>Convert</button>
+  <button class="btn" id="clearink" disabled>Clear ink</button>
+  <button class="btn" id="penhelp" aria-label="Writing guide">?</button>
+  <output id="inkstatus">Draw a notehead and stem on the staff.</output>
+</section>
+<dialog id="writing">
+  <h2>Writing with Pencil</h2>
+  <p>Write on the staff with Apple Pencil or a mouse. Use a finger to scroll. Leave space between notes.</p>
+  <p><b>♩ Quarter</b> Fill a small oval with two loops. Add a separate vertical stem touching its edge.</p>
+  <p><b>𝅗𝅥 Half</b> Draw one open oval and add a stem. Leave off the stem for a whole note.</p>
+  <p><b>Chord</b> Stack heads directly above one another. Add a shared stem.</p>
+  <p>In Review first, check the reading and undo stray strokes before Convert. After conversion use the pitch arrows, duration buttons or Undo.</p>
+  <form method="dialog"><button class="btn btn--primary">Got it</button></form>
+</dialog>
 <main id="sheet" class="sheet" tabindex="0" aria-label="Score"></main>
 <p class="sheet-hint" id="sheet-hint" hidden>
   Tap a staff line to write a note, or

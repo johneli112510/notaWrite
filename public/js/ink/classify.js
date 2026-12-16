@@ -24,7 +24,7 @@ export async function loadModel(url = new URL('./model.json', import.meta.url)) 
         }
         model = data;
         return model;
-      });
+      }).catch(error => { loading = null; throw error; });
   }
   return loading;
 }

@@ -6,13 +6,15 @@
 // the network is gone - otherwise a redeploy would leave people on a stale app
 // until someone remembered to bump a version string by hand.
 
-const VERSION = 'notawrite-v7';
+const VERSION = 'notawrite-v8';
 const APP_CACHE = `${VERSION}-app`;
 const BIG_CACHE = `${VERSION}-static`;
 
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js',
+  './version.json', './vendor/verovio-toolkit-wasm.js', './js/ink/pencil.js', './js/ink/inkcanvas.js',
+  './js/ink/recognize.js', './js/ink/classify.js', './js/ink/features.js', './js/ink/model.json',
   './js/model/rational.js', './js/model/score.js', './js/model/ops.js', './js/model/history.js',
   './js/model/templates.js',
   './js/render/mei.js', './js/render/engraver.js', './js/render/musicxml.js', './js/render/mxl.js',
@@ -44,6 +46,7 @@ self.addEventListener('activate', (event) => {
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
+  if (!hit && cacheName === BIG_CACHE) { const bundled = await caches.match(request); if (bundled) return bundled; }
   if (hit) return hit;
   const res = await fetch(request);
   if (res.ok || res.type === 'opaque') cache.put(request, res.clone());

@@ -5,9 +5,21 @@ import { Recognizer } from './recognize.js';
 import { loadModel } from './classify.js';
 import { makeNote, makeRest, makeChord } from '../model/score.js';
 
-const GROUP_PAUSE_MS = 520;      // pen up this long closes the symbol
+const pitch = n => n.pname.toUpperCase() + ({s:'♯',f:'♭',n:'♮'}[n.accid] || '') + n.oct;
+export function describe(r) {
+  if (!r || r.kind === 'miss') return r?.reason || 'Try again';
+  if (r.kind === 'pending') return 'Add a head';
+  if (r.kind === 'erase') return 'Erase ' + r.ids.length;
+  if (!r.dur) return r.kind;
+  const name = r.notes ? r.notes.map(pitch).join('+') : r.pname ? pitch(r) : 'Rest';
+  return name + ' · ' + (r.dots ? 'dotted ' : '') +
+    ({1:'whole',2:'half',4:'quarter',8:'eighth',16:'16th'}[r.dur] || '1/'+r.dur) +
+    (r.corrected ? ' (shortened)' : '');
+}
+
+
 const TAP_SLOP = 8;              // a finger moving less than this was a tap
-const MIN_POINTS = 3;
+const MIN_POINTS = 2;
 const TRAINING_KEY = 'notawrite.corrections.v1';
 
 export class InkCanvas {
@@ -27,7 +39,7 @@ export class InkCanvas {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'ink';
     this.ctx = this.canvas.getContext('2d');
-    container.appendChild(this.canvas);
+    document.body.appendChild(this.canvas);
 
     this.onPointerDown = this.onPointerDown.bind(this);
     this.onPointerMove = this.onPointerMove.bind(this);
@@ -37,9 +49,9 @@ export class InkCanvas {
     this.canvas.addEventListener('pointermove', this.onPointerMove);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
     this.canvas.addEventListener('pointercancel', this.onPointerUp);
-    this.canvas.addEventListener('pointerleave', this.onPointerUp);
+    
 
-    container.addEventListener('scroll', () => this.redraw(), { passive: true });
+    container.addEventListener('scroll', () => this.resize(), { passive: true });
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -57,19 +69,29 @@ export class InkCanvas {
 
   setFingerDraws(on) { this.fingerDraws = on; }
 
-  /// The canvas covers the whole scrollable score, so ink stays put when the
-  /// page is scrolled.
+  // Bound memory to the visible sheet even for orchestral scores.
   resize() {
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const w = Math.max(this.container.clientWidth, this.container.scrollWidth);
-    const h = Math.max(this.container.clientHeight, this.container.scrollHeight);
-    if (!w || !h) return;
-
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!this.enabled) return;
+    const {left, top, width:w, height:h} = this.container.getBoundingClientRect();
+    const x = left - this.container.scrollLeft, y = top - this.container.scrollTop;
+    if (this.origin) {
+      const dx = x - this.origin.x, dy = y - this.origin.y;
+      for (const stroke of [...this.strokes, this.current?.points || []]) {
+        for (const point of stroke) { point.x += dx; point.y += dy; }
+      }
+    }
+    if (this.origin && this.origin.w !== w && (this.current || this.strokes.length)) {
+      this.discard();
+      this.onResult({message:'Layout changed · redraw on the new staff'});
+    }
+    this.origin = {x,y,w};
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    Object.assign(this.canvas.style, {left:left+'px',top:top+'px',width:w+'px',height:h+'px'});
+    if (this.canvas.width !== Math.round(w*dpr) || this.canvas.height !== Math.round(h*dpr)) {
+      this.canvas.width = Math.round(w*dpr);
+      this.canvas.height = Math.round(h*dpr);
+      this.ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
     this.redraw();
   }
 
@@ -83,6 +105,7 @@ export class InkCanvas {
   }
 
   onPointerDown(event) {
+    if (this.current || (event.pointerType === 'touch' && performance.now() < this.ignoreUntil)) return;
     if (!this.accepts(event)) {
       // The canvas sits on top of the score, so a finger tap would otherwise
       // hit nothing. Selecting still works; placing notes does not, which is
@@ -123,13 +146,16 @@ export class InkCanvas {
     if (!this.current || event.pointerId !== this.current.id) return;
     event.preventDefault();
 
-    if (this.current.points.length >= MIN_POINTS) {
+    if (event.pointerType === 'pen') this.ignoreUntil = performance.now() + 250;
+    if (event.type !== 'pointercancel') this.addPoint(event, true);
+    if (event.type !== 'pointercancel' && this.current.points.length >= MIN_POINTS) {
       this.strokes.push(this.current.points);
     }
     this.current = null;
 
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.finish(), GROUP_PAUSE_MS);
+    this.redraw();
+    this.schedule();
   }
 
   /// Scrolling with a finger while the pencil is active. The browser's own
@@ -137,7 +163,7 @@ export class InkCanvas {
   /// under the stroke, so the scroll is driven from here. A finger that barely
   /// moves is a tap, and selects instead.
   beginFingerPan(event) {
-    const sheet = this.canvas.closest('.sheet') || this.canvas.parentElement;
+    const sheet = this.container;
     if (!sheet) { this.passThrough(event); return; }
 
     const startY = event.clientY;
@@ -147,7 +173,7 @@ export class InkCanvas {
     let travelled = 0;
 
     const onMove = (move) => {
-      if (move.pointerId !== event.pointerId) return;
+      if (this.current || move.pointerId !== event.pointerId) return;
       const dy = move.clientY - startY;
       const dx = move.clientX - startX;
       travelled = Math.max(travelled, Math.abs(dy), Math.abs(dx));
@@ -160,7 +186,7 @@ export class InkCanvas {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (travelled < TAP_SLOP) this.passThrough(event);
+      if (!this.current && !this.strokes.length && travelled < TAP_SLOP) this.passThrough(event);
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
@@ -225,6 +251,7 @@ export class InkCanvas {
 
   discard() {
     this.strokes = [];
+    this.changed?.();
     this.current = null;
     clearTimeout(this.timer);
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -232,68 +259,58 @@ export class InkCanvas {
 
   // --- recognition --------------------------------------------------------
 
-  finish() {
+  schedule() {
+    clearTimeout(this.timer);
+    this.changed();
     if (!this.strokes.length) return;
-    const strokes = this.strokes;
-    const groups = this.recognizer.groupStrokes(strokes);
+    if (this.pause) this.timer = setTimeout(() => this.finish(), this.pause);
+    else this.preview();
+  }
 
-    // One symbol: the old path, including the wait for a note still being
-    // drawn. A lone stem is usually half a note, not a failure.
-    if (groups.length <= 1) {
-      const result = this.recognizer.read(groups[0] || strokes);
-      if (result && result.kind === 'pending') {
-        this.timer = setTimeout(() => {
-          this.strokes = strokes;
-          this.forceFinish();
-        }, GROUP_PAUSE_MS * 2);
-        return;
-      }
-      this.discard();
-      this.apply(result, groups[0] || strokes);
+  readings() {
+    return this.recognizer.groupStrokes(this.strokes).map(group => ({
+      group, result: this.recognizer.read(group)
+    }));
+  }
+
+  preview() {
+    this.onResult({message:this.readings().map(item => describe(item.result)).join('   /   ')});
+  }
+
+  finish(explicit = false) {
+    if (this.current || !this.strokes.length) return;
+    clearTimeout(this.timer);
+    // Resolve all staff positions before engraving can move any bars.
+    const items = this.readings();
+    const invalid = items.find(({result:r}) => !r || ['pending','miss'].includes(r.kind));
+    if (invalid || (items.length > 1 && items.some(({result:r}) => !r.dur))) {
+      this.onResult({message:(invalid ? describe(invalid.result) : 'Write gestures separately') + ' · Undo stroke or clear'});
       return;
     }
-
-    // A phrase. Each group is read against the score the groups before it have
-    // already changed, so the notes land in the order they were written rather
-    // than all claiming the same slot. Per-symbol feedback is collected and
-    // reported once, because eight toasts for eight notes is not feedback.
+    if (!explicit && items.some(({result:r}) => ['erase','barline'].includes(r.kind))) {
+      this.onResult({message:describe(items[0].result) + ' · Tap Convert to confirm'});
+      return;
+    }
     this.discard();
-    const say = this.onResult;
-    const log = [];
-    this.onResult = (entry) => log.push(entry);
-
+    const report = this.onResult, messages = [], offsets = new Map();
+    this.onResult = e => messages.push(e.message);
     try {
-      for (const group of groups) {
-        const result = this.recognizer.read(group);
-        // A stem that lost its head to the grouping is not worth waiting for
-        // in the middle of a phrase; it is reported with the rest.
-        this.apply(result && result.kind === 'pending'
-          ? { kind: 'miss', reason: 'incomplete note' }
-          : result, group);
+      for (const {group,result:r} of items) {
+        if (r.dur) {
+          const key = [r.part.id,r.mi,r.vi].join('/');
+          r.index += offsets.get(key) || 0;
+          offsets.set(key,(offsets.get(key)||0)+1);
+        }
+        this.apply(r,group,items.length > 1);
       }
     } finally {
-      this.onResult = say;
+      this.onResult = report;
+      if (items.length > 1) this.editor.render();
     }
-
-    const placed = log.filter((e) => e.ok).length;
-    const failed = log.length - placed;
-    this.onResult({
-      ok: placed > 0,
-      message: failed
-        ? `${placed} of ${log.length} read · ${failed} not recognised`
-        : `${placed} symbols`,
-    });
+    report({message:messages.join('   /   ')});
   }
 
-  forceFinish() {
-    const strokes = this.strokes;
-    if (!strokes.length) return;
-    const result = this.recognizer.read(strokes);
-    this.discard();
-    this.apply(result && result.kind === 'pending' ? { kind: 'miss', reason: 'incomplete note' } : result, strokes);
-  }
-
-  apply(result, strokes) {
+  apply(result, strokes, deferRender = false) {
     if (!result || result.kind === 'miss') {
       this.onResult({ ok: false, message: (result && result.reason) || 'not recognised' });
       return;
@@ -304,61 +321,23 @@ export class InkCanvas {
     void history;
 
     switch (result.kind) {
-      case 'note': {
-        const element = makeNote({
-          pname: result.pname, oct: result.oct, accid: result.accid,
-          dur: result.dur, dots: result.dots,
-        });
-        // The editor owns the bar-capacity rule, so drawn notes obey it too.
-        const placed = editor.placeElement(result.part, result.mi, result.vi, result.index, element);
-        if (!placed) { this.onResult({ ok: false, message: 'no room for that note' }); break; }
-
-        editor.activePartId = result.part.id;
-        editor.selection = element.id;
-        editor.render();
-        this.remember(strokes, 'note', element.id);
-
-        const where = placed.spilled ? ` · moved to bar ${placed.mi + 1}` : '';
-        const fixed = result.corrected ? ' · shortened to fit' : '';
-        this.onResult({
-          ok: true,
-          message: `${result.pname.toUpperCase()}${result.oct}${fixed}${where}`,
-          confidence: result.confidence,
-        });
-        break;
-      }
-
-      case 'chord': {
-        const element = makeChord({
-          notes: result.notes, dur: result.dur, dots: result.dots,
-        });
-        const placed = editor.placeElement(result.part, result.mi, result.vi, result.index, element);
-        if (!placed) { this.onResult({ ok: false, message: 'no room for that chord' }); break; }
-
-        editor.activePartId = result.part.id;
-        editor.selection = element.id;
-        editor.render();
-        this.remember(strokes, 'chord', element.id);
-
-        const names = result.notes.map((n) => `${n.pname.toUpperCase()}${n.oct}`).join(' ');
-        const where = placed.spilled ? ` · moved to bar ${placed.mi + 1}` : '';
-        this.onResult({ ok: true, message: `${names}${where}`, confidence: result.confidence });
-        break;
-      }
-
+      case 'note':
+      case 'chord':
       case 'rest': {
-        const element = makeRest({ dur: result.dur, dots: result.dots });
-        const placed = editor.placeElement(result.part, result.mi, result.vi, result.index, element);
-        if (!placed) { this.onResult({ ok: false, message: 'no room for that rest' }); break; }
-
+        const {pname,oct,accid,notes,dur,dots,kind,part,mi,vi,index} = result;
+        const element = kind === 'note' ? makeNote({pname,oct,accid,dur,dots})
+          : kind === 'chord' ? makeChord({notes,dur,dots}) : makeRest({dur,dots});
+        const placed = editor.placeElement(part,mi,vi,index,element);
+        if (!placed) { this.onResult({ok:false,message:'No room for that '+kind}); break; }
+        editor.activePartId = part.id;
         editor.selection = element.id;
-        editor.render();
-        this.remember(strokes, 'rest', element.id);
-        this.onResult({
-          ok: true,
-          message: placed.spilled ? `Rest · moved to bar ${placed.mi + 1}` : 'Rest',
-          confidence: result.confidence,
-        });
+        editor.armed.dur = element.dur;
+        editor.armed.dots = element.dots || 0;
+        editor.armed.rest = kind === 'rest';
+        if (!deferRender) editor.render();
+        this.remember(strokes,kind,element.id);
+        const where = placed.spilled ? ' · moved to bar ' + (placed.mi+1) : '';
+        this.onResult({ok:true,message:describe({...result,dur:element.dur,dots:element.dots})+where});
         break;
       }
 
@@ -378,10 +357,10 @@ export class InkCanvas {
       }
 
       case 'dot': {
-        history.do({ type: 'patchElement', elementId: result.targetId, patch: { dots: 1 } });
-        editor.render();
+        editor.selection = result.targetId;
+        editor.toggleDot();
         this.remember(strokes, 'dot', result.targetId);
-        this.onResult({ ok: true, message: 'Dotted', confidence: result.confidence });
+        this.onResult({ ok: true, message: 'Dot gesture', confidence: result.confidence });
         break;
       }
 

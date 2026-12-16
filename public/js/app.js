@@ -1,3 +1,4 @@
+import { setupPencil } from './ink/pencil.js';
 // Wiring. Everything that touches the score goes through the editor, which
 // goes through the history, which goes through the operation log.
 
@@ -82,7 +83,8 @@ async function boot() {
   showBuild();
 
   // A handle for the console, and for anything that wants to drive the editor.
-  window.notaWrite = { editor, history, playback, toast };
+  const ink = setupPencil(editor, toast);
+  window.notaWrite = { ink, editor, history, playback, toast };
 }
 
 
@@ -631,6 +633,7 @@ function wireFileDrop() {
 }
 
 function replaceScore(score) {
+  window.notaWrite?.ink?.discard();
   staveSignature = '';
   editor.replaceScore(score);
   syncChrome();
