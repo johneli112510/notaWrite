@@ -1,3 +1,4 @@
+import { omr } from './omr.js';
 // notaWrite API. Static assets are served by the assets binding before this
 // runs; only /api/* reaches here, so the Worker never parses notation - it
 // stores bytes in R2 and keeps an index in D1.
@@ -44,6 +45,8 @@ export default {
         deployed: v.timestamp || null,
       }), { headers: { ...JSON_HEADERS, 'cache-control': 'no-store' } });
     }
+
+    if (path.startsWith('/api/omr/')) return omr(request,env);
 
     const device = deviceOf(request);
     if (!device) return bad('Missing x-device-id header', 401);

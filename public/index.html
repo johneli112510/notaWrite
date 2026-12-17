@@ -110,9 +110,33 @@
 <dialog class="studio" id="drafts">
  <small>ON THIS DEVICE</small><h2>Scores</h2>
  <div class="dialogbuttons"><button class="btn" data-action="import" data-close>Import MusicXML</button><button class="btn btn--primary" data-action="new" data-close>＋ New score</button></div>
+ <button class="btn pdfopen" data-action="pdf" data-close><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H4v20h16V8zM14 2v6h6M14 16v-5l-4 1v6"/><circle cx="8.5" cy="18" r="1.5"/></svg>Import PDF as editable music</button>
  <button class="btn" id="example">Try Evening Light · SATB practice score</button>
  <output class="problem"></output><label>Find a score<input type="search" id="findscore" placeholder="Search by title"></label><p id="nomatches" hidden>No matching scores</p><div id="scorelist"></div>
  <div class="dialogbuttons"><button class="btn" data-close>Close</button></div>
+</dialog>
+<dialog class="studio" id="pdfdialog" aria-labelledby="pdftitle">
+  <small>OPTICAL MUSIC RECOGNITION</small>
+  <h2 id="pdftitle">Import a PDF score</h2>
+  <section id="pdfsetup">
+    <button class="pdffile" id="choosepdf"><b id="pdfname">Choose a PDF</b><span id="pdfsize">Printed sheet music · up to 12 MB</span></button>
+    <input hidden id="pdfinput" type="file" accept=".pdf,application/pdf">
+    <p>Choose clear, upright pages. Recognize sends this PDF to <b>omr.eligioardales.app</b>. You can check the result before opening a new score.</p>
+    <label for="pdfkey">notaWrite import key</label>
+    <div class="pdfaccess"><input type="password" id="pdfkey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your private key"><button class="btn" id="pdfcheck">Test connection</button></div>
+    <p class="pdfhint">The key clears when you close this window. Testing sends no PDF.</p>
+  </section>
+  <section id="pdfresult" hidden>
+    <label>Score title<input id="pdftitleinput" type="text" maxlength="150"></label>
+    <strong id="pdfsummary"></strong>
+    <div id="pdfpreview" aria-label="Opening measures"></div>
+    <p id="pdfwarn">Check these opening bars against the original. Recognition may miss notes, rhythms or lyrics. Your current score will remain in Scores.</p>
+    <button class="btn" id="pdfxml">Save recognized MusicXML</button>
+  </section>
+  <div id="pdfbusy" hidden><progress></progress></div>
+  <output id="pdfstate" role="status" aria-live="polite"></output>
+  <output class="problem" role="alert"></output>
+  <div class="dialogbuttons"><button class="btn" id="pdfcancel">Cancel</button><button class="btn btn--primary" id="recognizepdf">Recognize</button><button class="btn btn--primary" id="openpdfscore" hidden>Open editable copy</button></div>
 </dialog>
 <dialog class="studio" id="sounddialog">
  <small>PLAYBACK</small><h2>Sound</h2>
@@ -148,6 +172,7 @@
     <button class="btn" data-action="remove-bar">Remove last bar</button>
     <span class="panel__sep"></span>
     <span class="panel__sep"></span>
+    <button class="btn" data-action="pdf">Import PDF</button>
     <button class="btn" data-action="import">Import MusicXML</button>
     <button class="btn" data-action="export-musicxml">Export MusicXML</button>
     <button class="btn" data-action="export-mei">Export MEI</button>
@@ -206,7 +231,7 @@
 <div class="sheet-hint" id="sheet-hint" hidden>
  <b>Write your first note</b>
  Choose a duration below and tap the staff, or switch to Pencil.
- <button class="linkish" data-action="import">Import MusicXML</button>
+ <div class="quickimports"><button class="linkish" data-action="pdf">Import PDF</button><button class="linkish" data-action="import">Import MusicXML</button></div>
 </div>
 </main>
 <div id="pitch-chip" class="pitch-chip" hidden aria-live="polite"></div>

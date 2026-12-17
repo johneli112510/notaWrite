@@ -4,7 +4,7 @@ import {beamEdges} from '../model/beams.js';
 // It is produced on export and parsed on import - never held as the live score.
 
 import {
-  newId, makeScore, makePart, makeMeasure, makeVoice, makeNote, makeRest, makeChord, wordPositions,
+  newId, makeGroup, makeScore, makePart, makeMeasure, makeVoice, makeNote, makeRest, makeChord, wordPositions,
 } from '../model/score.js';
 
 const TYPE_BY_DUR = {
@@ -39,6 +39,8 @@ const CLEF_XML = {
   treble: { sign: 'G', line: 2 },
   bass: { sign: 'F', line: 4 },
   alto: { sign: 'C', line: 3 },
+  tenor: { sign: 'C', line: 4 },
+  treble8vb: { sign: 'G', line: 2 },
 };
 
 // --- export ---------------------------------------------------------------
@@ -73,6 +75,7 @@ function lyricsFromXml(noteEl) {
     const body = text(lyricEl, 'text');
     if (!body) return;
     const verse = Number(lyricEl.getAttribute('number') || rows.length + 1);
+    if (!Number.isInteger(verse) || verse<1 || verse>32) return;
     const syllabic = text(lyricEl, 'syllabic');
     const con = lyricEl.querySelector(':scope > extend') ? 'u'
       : (syllabic === 'begin' || syllabic === 'middle') ? 'd' : '';
@@ -137,7 +140,7 @@ export function scoreToMusicXML(score) {
         attrs.push(`<divisions>${DIVISIONS}</divisions>`);
         attrs.push(`<key><fifths>${keySig}</fifths></key>`);
         attrs.push(`<time><beats>${meterCount}</beats><beat-type>${meterUnit}</beat-type></time>`);
-        attrs.push(`<clef><sign>${clef.sign}</sign><line>${clef.line}</line></clef>`);
+        attrs.push(`<clef><sign>${clef.sign}</sign><line>${clef.line}</line>${part.clef==='treble8vb'?'<clef-octave-change>-1</clef-octave-change>':''}</clef>`);
       } else if (measure.meter) {
         attrs.push(`<time><beats>${measure.meter.count}</beats><beat-type>${measure.meter.unit}</beat-type></time>`);
       }
@@ -189,11 +192,12 @@ function text(node, tag) {
 
 function clefFromXml(sign, line) {
   if (sign === 'F') return 'bass';
-  if (sign === 'C') return 'alto';
+  if (sign === 'C') return line==='4'?'tenor':'alto';
   return 'treble';
 }
 
 export function musicXmlToScore(xmlText) {
+  if(/<!ENTITY\s/i.test(xmlText))throw new Error('Custom XML entities are unsupported.');
   const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('That file is not valid XML.');
 
@@ -218,8 +222,21 @@ export function musicXmlToScore(xmlText) {
   doc.querySelectorAll('score-partwise > part').forEach((partEl) => {
     const id = partEl.getAttribute('id');
     const meta = names.get(id) || { name: 'Part', abbr: '' };
-    const part = makePart({ name: meta.name, abbr: meta.abbr, measures: 0 });
+    // MusicXML often stores a piano's two staves inside one part.
+    // Keep independent voice lists per staff, preserving a shared brace.
+    let staves=1;
+    for(const el of partEl.querySelectorAll('attributes > staves, note > staff')) {
+      const n=Number(el.textContent);
+      if(!Number.isInteger(n)||n<1||n>12) throw new Error('Invalid or unsupported staff count.');
+      staves=Math.max(staves,n);
+    }
+    const group=staves>1 ? makeGroup({label:meta.name,symbol:'brace'}) : null;
+    if(group)score.groups.push(group);
+    for(let staff=1;staff<=staves;staff++) {
+    const part = makePart({ name: group?'':meta.name, abbr: group?'':meta.abbr, groupId:group?.id||null, measures: 0 });
     part.measures = [];
+    let activeClef=part.clef, activeKey=score.scoreDef.keySig;
+    let count=score.scoreDef.meterCount, unit=score.scoreDef.meterUnit;
 
     partEl.querySelectorAll(':scope > measure').forEach((measureEl) => {
       const measure = makeMeasure({ voices: [] });
@@ -227,14 +244,25 @@ export function musicXmlToScore(xmlText) {
 
       const attributes = measureEl.querySelector(':scope > attributes');
       if (attributes) {
-        const sign = text(attributes.querySelector(':scope > clef') || attributes, 'sign');
-        const line = text(attributes.querySelector(':scope > clef') || attributes, 'line');
-        if (sign) part.clef = clefFromXml(sign, line);
+        const clef=[...attributes.querySelectorAll(':scope > clef')].find(c=>Number(c.getAttribute('number')||1)===staff);
+        if(clef) {
+          const sign=text(clef,'sign');
+          const kind=sign==='G' && text(clef,'clef-octave-change')==='-1'?'treble8vb':clefFromXml(sign,text(clef,'line'));
+          if(!part.measures.length)part.clef=kind;
+          else if(kind!==activeClef)measure.clef=kind;
+          activeClef=kind;
+        }
 
         const fifths = text(attributes.querySelector(':scope > key') || attributes, 'fifths');
         const beats = text(attributes.querySelector(':scope > time') || attributes, 'beats');
         const beatType = text(attributes.querySelector(':scope > time') || attributes, 'beat-type');
 
+        if(fifths!==null && (!Number.isInteger(+fifths)||Math.abs(+fifths)>7))throw new Error('Unsupported key signature.');
+        if(beats && beatType && (![+beats,+beatType].every(n=>Number.isInteger(n)&&n>0&&n<=128)))throw new Error('Unsupported time signature.');
+        if(fifths!==null) {
+          if(part.measures.length && activeKey!==+fifths)measure.keySig=+fifths;
+          activeKey=+fifths;
+        }
         if (!gotScoreDef) {
           if (fifths !== null) score.scoreDef.keySig = Number(fifths);
           if (beats && beatType) {
@@ -242,13 +270,15 @@ export function musicXmlToScore(xmlText) {
             score.scoreDef.meterUnit = Number(beatType);
           }
           gotScoreDef = true;
-        } else if (beats && beatType) {
+        } else if (beats && beatType && (count!==+beats || unit!==+beatType)) {
           measure.meter = { count: Number(beats), unit: Number(beatType) };
         }
+        if(beats && beatType){count=+beats;unit=+beatType;}
       }
 
       const openBeams=new Map();
       measureEl.querySelectorAll(':scope > note').forEach((noteEl) => {
+        if(Number(text(noteEl,'staff')||1)!==staff)return;
         const voiceNumber = Number(text(noteEl, 'voice') || 1);
         if (!byVoice.has(voiceNumber)) byVoice.set(voiceNumber, []);
         const list = byVoice.get(voiceNumber);
@@ -267,6 +297,7 @@ export function musicXmlToScore(xmlText) {
 
         const step = (text(pitch, 'step') || 'C').toLowerCase();
         const oct = Number(text(pitch, 'octave') ?? 4);
+        if(!/^[a-g]$/.test(step)||!Number.isInteger(oct)||oct<0||oct>9)throw new Error('Invalid pitch in MusicXML.');
         const alter = Number(text(pitch, 'alter') ?? 0);
         const written = text(noteEl, 'accidental');
         const accid = written ? (ACCID_FROM_NAME[written] || null)
@@ -279,7 +310,7 @@ export function musicXmlToScore(xmlText) {
           const chordVerses = lyricsFromXml(noteEl);
           if (chordVerses.length && !(previous.lyrics || []).length) previous.lyrics = chordVerses;
           if (previous.kind === 'chord') {
-            previous.notes.push({ pname: step, oct, accid });
+            previous.notes.push({ id:newId('cn'), pname: step, oct, accid });
           } else if (previous.kind === 'note') {
             const promoted = makeChord({
               dur: previous.dur, dots: previous.dots,
@@ -317,8 +348,11 @@ export function musicXmlToScore(xmlText) {
 
     if (!part.measures.length) part.measures.push(makeMeasure());
     score.parts.push(part);
+    }
   });
 
   if (!score.parts.length) throw new Error('No parts found in that file.');
+  const total=Math.max(...score.parts.map(p=>p.measures.length));
+  for(const p of score.parts)while(p.measures.length<total)p.measures.push(makeMeasure());
   return score;
 }

@@ -869,3 +869,22 @@ body:has(#pianobutton[aria-expanded=true]) #tapmode {background:transparent;box-
 #inkstatus {flex-basis:140px}
 #inkbar .btn:disabled {opacity:.6}
 #beamoptions {display:flex;flex-wrap:wrap;gap:8px} #beamoptions .btn {color:var(--accent);background:var(--accent-soft)}
+
+/* PDF recognition */
+#pdfdialog {width:min(540px,94vw);overflow-wrap:anywhere}
+#pdfdialog.ready {width:min(730px,94vw)}
+#pdfdialog [hidden] {display:none!important}
+#pdfdialog .problem,#pdfstate {display:block;margin-top:9px}
+#pdfstate,#pdfsummary {color:var(--accent);font-size:14px}
+.pdfopen {width:100%;margin-top:12px;color:white;background:#153d50;border:0;min-height:48px}
+.pdfopen:hover:not(:disabled) {background:#20546c}
+.quickimports,.pdfaccess {display:flex;justify-content:center;gap:10px;align-items:center}
+.quickimports .linkish {margin:12px 0}
+.pdffile {display:grid;justify-items:center;gap:5px;width:100%;border-radius:13px;border:1.5px dashed #6caea4;background:#effbf8;color:#096c64;cursor:pointer;font:inherit;padding:21px 12px;overflow-wrap:anywhere}
+.pdffile span,.studio .pdfhint {color:#536778;font-size:12px}
+#pdfdialog .pdfaccess input {margin-top:0;flex:1}
+#pdfdialog label[for=pdfkey] {margin-bottom:6px}
+#pdfbusy progress {width:100%;accent-color:var(--accent)}
+#pdfpreview {margin:14px 0 6px;max-height:32vh;overflow:auto;background:white;border:1px solid var(--line);border-radius:12px}
+#pdfpreview img {display:block;min-width:420px;width:100%}
+#pdfdialog .dialogbuttons {flex-wrap:wrap}

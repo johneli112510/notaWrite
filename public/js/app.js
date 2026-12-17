@@ -1,3 +1,4 @@
+import {setupPDF} from './ui/pdf.js';
 import { setupPractice, practiceExample } from './ui/practice.js';
 import { setupWorkspace } from './ui/workspace.js';
 import { setupPencil } from './ink/pencil.js';
@@ -32,7 +33,7 @@ let editor;
 let playback;
 let history;
 let cursorFrames = [];
-let workspace, practice;
+let workspace, practice, pdf;
 
 // --- boot -----------------------------------------------------------------
 
@@ -92,6 +93,7 @@ async function boot() {
   window.notaWrite = { ink, editor, history, playback, toast };
   workspace = setupWorkspace(editor, playback, ink, toast, togglePlay);
   workspace.sync();
+  pdf=setupPDF({ink,toast,api,switchScore,download,safeName,stop:()=>{playback.stop();setPlayButton(false);}});
   practice = setupPractice(editor,playback,ink,togglePlay,toast);
 }
 
@@ -558,6 +560,7 @@ async function runAction(action) {
       toast(`Bar ${mi + 1} removed`);
       break;
     }
+    case 'pdf': pdf?.open(); break;
     case 'import': $('#file').click(); break;
 
     case 'export-musicxml':
@@ -598,6 +601,8 @@ async function runAction(action) {
 }
 
 async function importFile(file) {
+  if (/\.pdf$/i.test(file.name) || file.type==='application/pdf') return pdf?.open(file);
+  if ($('dialog[open]')) return;
   try {
     // Read as bytes and decide from the content, not the extension: Audiveris
     // and MuseScore both hand you a compressed .mxl, and a compressed file
