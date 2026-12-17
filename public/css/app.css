@@ -854,3 +854,18 @@ body:has(#pianobutton[aria-expanded=true]) #tapmode {background:transparent;box-
 }
 @media(max-width:360px){.bar--top .btn {min-width:25px;padding-inline:3px}}
 #example {width:100%;margin:14px 0 2px;background:#e6f6f2;color:#086b63;white-space:normal;height:auto;padding:10px}
+
+/* Pencil review */
+#inkreview {width:min(660px,95vw);padding-bottom:0}
+#readings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}
+#readings fieldset {border:1px solid var(--line);border-radius:13px;background:#f7fafb;min-width:0;margin:0;padding:10px 12px}
+#readings legend {font-size:13px;font-weight:650;color:var(--accent)}
+.pitchline,.inkchecks {display:flex;gap:10px;align-items:center}
+#readings label {font-size:13px;margin:4px 0;min-width:0;flex:1}
+#readings select {padding:8px;background:#fff;height:42px;font-size:15px}
+#readings input {margin:5px 2px 5px 0}
+#readings label[hidden] {display:none}
+.reviewfooter {background:white;position:sticky;bottom:0;padding:8px 0 18px}
+#inkstatus {flex-basis:140px}
+#inkbar .btn:disabled {opacity:.6}
+#beamoptions {display:flex;flex-wrap:wrap;gap:8px} #beamoptions .btn {color:var(--accent);background:var(--accent-soft)}

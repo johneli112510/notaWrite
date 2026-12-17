@@ -1,9 +1,10 @@
+import {beamEdges} from '../model/beams.js';
 // MusicXML in and out. This is the format the OMR server speaks and the one
 // every other notation program reads, so it is the app's door to the world.
 // It is produced on export and parsed on import - never held as the live score.
 
 import {
-  makeScore, makePart, makeMeasure, makeVoice, makeNote, makeRest, makeChord, wordPositions,
+  newId, makeScore, makePart, makeMeasure, makeVoice, makeNote, makeRest, makeChord, wordPositions,
 } from '../model/score.js';
 
 const TYPE_BY_DUR = {
@@ -143,7 +144,13 @@ export function scoreToMusicXML(score) {
 
       const voices = measure.voices.map((voice, vi) => {
         const notes = voice.elements
-          .map((el) => elementXml(el, vi + 1, wordpos.get(el.id))).join('');
+          .map((el,i)=>{
+            const xml=elementXml(el,vi+1,wordpos.get(el.id));
+            const edge=beamEdges(voice.elements,i);
+            if(!edge)return xml;
+            const beam=[1,2].slice(0,el.dur===16?2:1).map(n=>`<beam number="${n}">${edge}</beam>`).join('');
+            return xml.replace(/<lyric |<\/note>/,match=>beam+match);
+          }).join('');
         // A second or later voice has to be rewound to the start of the bar.
         const backup = vi > 0 ? `<backup><duration>${measureDivisions(measure.voices[vi - 1])}</duration></backup>` : '';
         return backup + notes;
@@ -240,6 +247,7 @@ export function musicXmlToScore(xmlText) {
         }
       }
 
+      const openBeams=new Map();
       measureEl.querySelectorAll(':scope > note').forEach((noteEl) => {
         const voiceNumber = Number(text(noteEl, 'voice') || 1);
         if (!byVoice.has(voiceNumber)) byVoice.set(voiceNumber, []);
@@ -280,6 +288,7 @@ export function musicXmlToScore(xmlText) {
                 { pname: step, oct, accid },
               ],
             });
+            if(previous.beam) promoted.beam=previous.beam;
             // The note's words belong to the chord it just became.
             if ((previous.lyrics || []).length) promoted.lyrics = previous.lyrics;
             list[list.length - 1] = promoted;
@@ -288,6 +297,10 @@ export function musicXmlToScore(xmlText) {
         }
 
         const note = makeNote({ pname: step, oct, accid, dur, dots });
+        const edge = noteEl.querySelector(':scope > beam[number="1"], :scope > beam:not([number])')?.textContent.trim();
+        if(edge==='begin')openBeams.set(voiceNumber,newId('bm'));
+        if(edge && openBeams.has(voiceNumber))note.beam=openBeams.get(voiceNumber);
+        if(edge!=='begin' && edge!=='continue')openBeams.delete(voiceNumber);
         const tie = noteEl.querySelector(':scope > tie');
         if (tie) note.tie = tie.getAttribute('type') === 'start' ? 'i' : 't';
         const verses = lyricsFromXml(noteEl);

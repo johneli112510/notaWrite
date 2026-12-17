@@ -1,4 +1,4 @@
-import {findElement, makeNote, keySignatureAlteration, keySigAt, meterAt, voiceDuration, elementDuration, findBarWithRoom} from '../model/score.js';
+import {newId,findElement, makeNote, keySignatureAlteration, keySigAt, meterAt, voiceDuration, elementDuration, findBarWithRoom} from '../model/score.js';
 
 const $ = id => document.getElementById(id);
 const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
@@ -50,6 +50,40 @@ export function setupWorkspace(editor, playback, ink, toast, togglePlay) {
     e.preventDefault();
     $('navigate').close();
     jump(Number($('jumpbar').value)-1,editor.score.parts.find(p=>p.id===$('jumpstaff').value));
+  };
+  $('beamtool').onclick=()=>{
+    if(!canReposition()) return;
+    const selected=hit();
+    if(!selected)return toast('Select the first eighth or sixteenth note.');
+    const {element,voice,ei}=selected;
+    const eligible=n=>n && n.kind!=='rest' && !n.tuplet && !n.grace &&
+      n.dur===element.dur && [8,16].includes(n.dur);
+    const options=$('beamoptions');
+    options.replaceChildren();
+    function apply(notes,beam) {
+      editor.history.transact(()=>{
+        for(const n of notes)editor.history.do({type:'patchElement',elementId:n.id,patch:{beam}});
+      });
+      $('beamdialog').close();
+      editor.render();
+    }
+    const run=[];
+    for(const n of voice.elements.slice(ei,ei+8)){
+      if(!eligible(n))break;
+      run.push(n);
+      if(run.length<2)continue;
+      const button=document.createElement('button');
+      const notes=run.slice();
+      button.className='btn';
+      button.textContent=notes.length+' notes';
+      button.onclick=()=>apply(notes,newId('bm'));
+      options.append(button);
+    }
+    if(!options.childElementCount && !element.beam)
+      return toast('Select the first of two or more matching eighths or sixteenths.');
+    $('unbeam').disabled=!element.beam;
+    $('unbeam').onclick=()=>apply(voice.elements.filter(n=>n.beam===element.beam),null);
+    $('beamdialog').showModal();
   };
   $('nextnote').onclick=()=>{
     if(!canReposition()) return;

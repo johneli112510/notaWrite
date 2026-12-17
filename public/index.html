@@ -167,17 +167,38 @@
     <option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
   </select>
   <button class="btn" id="backstroke" disabled>Undo stroke</button>
+  <button class="btn" id="editink" disabled>Edit reading</button>
   <button class="btn btn--primary" id="convert" disabled>Convert</button>
   <button class="btn" id="clearink" disabled>Clear ink</button>
   <button class="btn" id="penhelp" aria-label="Writing guide">?</button>
   <output id="inkstatus">Draw a notehead and stem on the staff.</output>
 </section>
+<dialog class="studio" id="beamdialog">
+  <small>NOTATION</small><h2>Group notes</h2>
+  <p>Start with the selected note. Choose consecutive eighths or consecutive sixteenths in the same bar and voice.</p>
+  <div id="beamoptions"></div>
+  <div class="dialogbuttons"><button class="btn" data-close>Cancel</button><button id="unbeam" class="btn">Remove beam</button></div>
+</dialog>
+<dialog class="studio" id="inkreview" aria-labelledby="reviewtitle">
+ <form id="reviewform">
+  <small>PENCIL</small><h2 id="reviewtitle">Edit reading</h2>
+  <div id="readings"></div>
+  <div class="reviewfooter">
+   <output id="reviewerror" class="problem" role="alert"></output>
+   <div class="dialogbuttons"><button class="btn" type="button" data-close>Back to ink</button><button class="btn btn--primary" id="applyink">Apply to score</button></div>
+  </div>
+ </form>
+</dialog>
 <dialog id="writing">
   <h2>Writing with Pencil</h2>
   <p>Write on the staff with Apple Pencil or a mouse. Use a finger to scroll. Leave space between notes.</p>
   <p><b>♩ Quarter</b> Fill a small oval with two loops. Add a separate vertical stem touching its edge.</p>
   <p><b>𝅗𝅥 Half</b> Draw one open oval and add a stem. Leave off the stem for a whole note.</p>
   <p><b>Chord</b> Stack heads directly above one another. Add a shared stem.</p>
+  <p><b>Beams</b> Choose Review first. Write filled heads and separate stems in one bar. Join the free tips with one straight line for eighths or two parallel lines for sixteenths.</p>
+  <p><b>Accidentals</b> Draw ♯ or ♮ with four strokes, or ♭ with a spine and bowl. Add the note immediately to its right.</p>
+  <p><b>Rests</b> Try a quarter zigzag, an eighth hook with a diagonal tail, or a short shaded block sitting on the middle line for a half rest or hanging from the line above it for a whole rest.</p>
+  <p><b>Edit reading</b> Change a pitch, accidental, rhythm or rest before applying it to the score.</p>
   <p>In Review first, check the reading and undo stray strokes before Convert. After conversion use the pitch arrows, duration buttons or Undo.</p>
   <form method="dialog"><button class="btn btn--primary">Got it</button></form>
 </dialog>
@@ -245,6 +266,7 @@
 
       <!-- What the next tap will put down, beside the note values it goes with. -->
       <div class="pal" role="group" aria-label="What to place">
+        <button class="pad" id="beamtool" title="Group or ungroup eighth or sixteenth notes"><svg viewBox="0 0 30 30" class="pad__svg"><path fill="currentColor" d="M8 22V6L25 3V19H23V9L10 11V22Z"/><ellipse fill="currentColor" cx="6" cy="22" rx="4.5" ry="3.5"/><ellipse fill="currentColor" cx="21" cy="19" rx="4.5" ry="3.5"/></svg><span class="caption">Beam</span></button>
         <button class="pad" data-chord title="Chord — stack notes on the selected one (C)" aria-pressed="false">
           <svg viewBox="0 0 24 24" class="pad__svg">
             <ellipse cx="9" cy="17" rx="4" ry="2.9" transform="rotate(-20 9 17)" fill="currentColor"/>

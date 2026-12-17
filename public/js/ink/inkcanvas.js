@@ -1,20 +1,22 @@
+import {readPhrase} from './phrase.js';
 // The pencil layer: a canvas over the score that captures strokes, hands
 // groups to the recogniser, and clears once the note has landed.
 
 import { Recognizer } from './recognize.js';
 import { loadModel } from './classify.js';
-import { makeNote, makeRest, makeChord } from '../model/score.js';
+import { makeNote, makeRest, makeChord, roomInBar, elementDuration } from '../model/score.js';
 
 const pitch = n => n.pname.toUpperCase() + ({s:'♯',f:'♭',n:'♮'}[n.accid] || '') + n.oct;
 export function describe(r) {
   if (!r || r.kind === 'miss') return r?.reason || 'Try again';
   if (r.kind === 'pending') return 'Add a head';
   if (r.kind === 'erase') return 'Erase ' + r.ids.length;
+  if(r.kind==='accidental')return ({s:'Sharp',f:'Flat',n:'Natural'}[r.accid]||'Accidental')+(r.targetId?' · apply to note':' · arm for next note');
   if (!r.dur) return r.kind;
   const name = r.notes ? r.notes.map(pitch).join('+') : r.pname ? pitch(r) : 'Rest';
   return name + ' · ' + (r.dots ? 'dotted ' : '') +
     ({1:'whole',2:'half',4:'quarter',8:'eighth',16:'16th'}[r.dur] || '1/'+r.dur) +
-    (r.corrected ? ' (shortened)' : '');
+    (r.beam ? ' · beamed' : '') + (r.corrected ? ' (shortened)' : '');
 }
 
 
@@ -268,27 +270,54 @@ export class InkCanvas {
   }
 
   readings() {
-    return this.recognizer.groupStrokes(this.strokes).map(group => ({
-      group, result: this.recognizer.read(group)
-    }));
+    return readPhrase(this.recognizer,this.strokes);
   }
 
   preview() {
     this.onResult({message:this.readings().map(item => describe(item.result)).join('   /   ')});
   }
 
-  finish(explicit = false) {
+  finish(explicit = false, reviewed=null) {
     if (this.current || !this.strokes.length) return;
     clearTimeout(this.timer);
     // Resolve all staff positions before engraving can move any bars.
-    const items = this.readings();
+    const items = reviewed || this.readings();
     const invalid = items.find(({result:r}) => !r || ['pending','miss'].includes(r.kind));
     if (invalid || (items.length > 1 && items.some(({result:r}) => !r.dur))) {
       this.onResult({message:(invalid ? describe(invalid.result) : 'Write gestures separately') + ' · Undo stroke or clear'});
       return;
     }
-    if (!explicit && items.some(({result:r}) => ['erase','barline'].includes(r.kind))) {
+    if (!explicit && items.some(({result:r}) => ['erase','barline','accidental'].includes(r.kind))) {
       this.onResult({message:describe(items[0].result) + ' · Tap Convert to confirm'});
+      return;
+    }
+    // Keep connected notes together. A group that cannot fit stays in ink
+    // so the writer can correct it without silently splitting it over bars.
+    if(items.some(item=>item.result.beam)) {
+      const first=items[0].result;
+      const same=items.every(({result:r},i)=>r.part===first.part && r.mi===first.mi &&
+        r.vi===first.vi && r.index===first.index && r.dur);
+      const room=roomInBar(this.editor.score,first.part,first.mi,first.vi);
+      const left=items.reduce((sum,{result:r})=>sum.sub(elementDuration(r)),room);
+      if(!same || left.num<0) {
+        this.onResult({message:'Beam needs one open space in a bar. Edit the values or redraw.'});
+        return;
+      }
+      const elements=items.map(({result:r})=>{
+        const el=r.kind==='chord'?makeChord(r):r.kind==='rest'?makeRest(r):makeNote(r);
+        if(r.beam)el.beam=r.beam;
+        return el;
+      });
+      const {part,mi,vi,index}=first;
+      const ed=this.editor;
+      this.discard();
+      ed.history.transact(()=>{
+        if(!part.measures[mi].voices[vi]) ed.history.do({type:'insertVoice',partId:part.id,mi,vi});
+        elements.forEach((element,i)=>ed.history.do({type:'insertElement',partId:part.id,mi,vi,index:index+i,element}));
+      });
+      ed.select(elements.at(-1).id);
+      ed.render();
+      this.onResult({message:items.map(item=>describe(item.result)).join(' / ')});
       return;
     }
     this.discard();

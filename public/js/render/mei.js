@@ -1,3 +1,4 @@
+import {beamEdges} from '../model/beams.js';
 // Model to MEI. Verovio is MEI-native, so this is the rendering path.
 // Every note carries its model id as xml:id, which is how a click on the
 // rendered SVG finds its way back to the object that drew it.
@@ -74,13 +75,18 @@ function voiceBodyXml(voice, wordpos) {
     run = null;
   };
 
-  for (const el of voice.elements) {
+  for (const [i,el] of voice.elements.entries()) {
     const t = el.tuplet;
     const wp = wordpos && wordpos.get(el.id);
     if (t && run && run.id === t.id) { run.body.push(elementXml(el, wp)); continue; }
     flush();
     if (t) run = { id: t.id, num: t.num, numbase: t.numbase, body: [elementXml(el, wp)] };
-    else out.push(elementXml(el, wp));
+    else {
+      const edge=beamEdges(voice.elements,i);
+      if(edge==='begin') out.push('<beam>');
+      out.push(elementXml(el,wp));
+      if(edge==='end') out.push('</beam>');
+    }
   }
   flush();
   return out.join('');

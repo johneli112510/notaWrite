@@ -641,6 +641,7 @@ export class Editor {
 
     // A note becomes a chord: one op out, one op in, as a single undo step.
     const chord = makeChord({ notes, dur: el.dur, dots: el.dots });
+    if(el.beam) chord.beam=el.beam;
     chord.tie = el.tie;
     chord.artic = el.artic;
     chord.ornament = el.ornament;

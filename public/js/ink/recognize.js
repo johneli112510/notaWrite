@@ -349,7 +349,7 @@ export class Recognizer {
     return groups.map((g) => g.strokes);
   }
 
-  read(strokes) {
+  read(strokes, override={}) {
     if (!isLoaded() || !strokes.length) return null;
 
     const editor = this.editor;
@@ -385,6 +385,53 @@ export class Recognizer {
     const read = readGroup(local, geo);
     const lb = boundsOf(local);
     const x = (lb.minX + lb.maxX) / 2;
+
+    const gap=geo.gap, w=lb.w/gap, h=lb.h/gap;
+    const centre=(lb.maxY+lb.minY)/2;
+    const here={part,mi,vi,index:indexForX(staffEl,voice,x)};
+    if(override.fallback) return {...here,kind:'note',dur:4,dots:0,
+      ...pitchAt(centre,geo,clefAt(part,mi)),accid:null};
+    const rest=(dur)=>({...here,kind:'rest',dur,dots:0});
+    const mark=(accid)=>{
+      const target=nearestElement(staffEl,editor.score,part,mi,vi,x+gap*1.25,gap*2.5);
+      return {kind:'accidental',accid,targetId:target && target.centre>x &&
+        target.element.kind==='note'?target.element.id:null};
+    };
+    if(override.accid) return mark(override.accid);
+    if(local.length===1){
+      const points=local[0], start=points[0], end=points.at(-1);
+      // A short shaded block sits on the middle line or hangs below line four.
+      if(w>.72 && w<2 && h<.58 && w>h*2 && pathLength(points)>lb.w*1.65) {
+        const y=(centre-geo.topY)/gap;
+        if(y>.8 && y<2.15) return rest(y<1.5?1:2);
+      }
+      if(h>1.8 && h<3.6 && w>.35 && w<1.6 && Math.abs(end.y-start.y)>.68*lb.h) {
+        const oriented=start.y<end.y?points:[...points].reverse();
+        const spine=oriented.filter(p=>p.y<lb.minY+lb.h*.43);
+        if(spine.length>1 && boundsOf([spine]).w<lb.w*.28 && oriented[0].x<lb.minX+.32*lb.w &&
+            oriented.at(-1).x<lb.minX+.42*lb.w && pathLength(points)>lb.h*1.32) return mark('f');
+        // Count substantial changes of direction, ignoring sampling noise.
+        let last=oriented[0].x, dir=0, turns=0;
+        for(const pt of oriented) {
+          if(Math.abs(pt.x-last)<.2*gap)continue;
+          const next=Math.sign(pt.x-last);
+          if(dir && dir!==next)turns++;
+          dir=next;last=pt.x;
+        }
+        if(turns>=2 && turns<=5 && spine.length && boundsOf([spine]).w>lb.w*.32) return rest(4);
+      }
+    }
+    if(local.length===2){
+      const [small,long]=[...local].sort((a,b)=>boundsOf([a]).h-boundsOf([b]).h);
+      const hook=boundsOf([small]),tail=boundsOf([long]);
+      const top=long[0].y<long.at(-1).y?long[0]:long.at(-1);
+      const bottom=top===long[0]?long.at(-1):long[0];
+      if(tail.h>gap*1.15 && tail.h<gap*2.65 && top.x-bottom.x>gap*.28 &&
+        hook.h<gap*.83 && hook.w<gap*.95 && Math.abs(hook.minY-tail.minY)<gap*.55 &&
+        Math.abs(hook.maxX-top.x)<gap*.5 && pathLength(small)>hook.w*1.5) return rest(8);
+    }
+    if(read.whole[0]?.label==='rest-eighth' && read.whole[0].score>.87 && h>1.3 && h<2.4 && w<1.2)
+      return rest(8);
 
     // --- barline ----------------------------------------------------------
     if (read.labels.includes('barline') && !read.heads.length) {
@@ -467,17 +514,7 @@ export class Recognizer {
 
     // --- accidental -------------------------------------------------------
     const accidLabel = read.labels.find((l) => l in ACCIDENTALS);
-    if (accidLabel) {
-      // An accidental sits just left of its note, so look to the right of
-      // where it was drawn.
-      const target = nearestElement(staffEl, editor.score, part, mi, vi, x + geo.gap * 1.6, geo.gap * 5);
-      return {
-        kind: 'accidental',
-        accid: ACCIDENTALS[accidLabel],
-        targetId: target && target.element.kind !== 'rest' ? target.element.id : null,
-        confidence: read.whole[0].score,
-      };
-    }
+    if (accidLabel) return mark(ACCIDENTALS[accidLabel]);
 
     // --- dot --------------------------------------------------------------
     if (read.labels.includes('dot')) {

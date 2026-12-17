@@ -1,3 +1,4 @@
+import {setupReview} from './review.js';
 import { InkCanvas } from './inkcanvas.js';
 
 export function setupPencil(editor, toast) {
@@ -8,7 +9,7 @@ export function setupPencil(editor, toast) {
   const timing = get('timing');
   ink.changed = () => {
     const empty = !ink.strokes.length;
-    for (const id of ['clearink','backstroke','convert']) get(id).disabled = empty;
+    for (const id of ['clearink','backstroke','convert','editink']) get(id).disabled = empty;
     if (empty) status.textContent = 'Draw a notehead and stem on the staff.';
   };
   timing.onchange = () => {
@@ -20,6 +21,7 @@ export function setupPencil(editor, toast) {
   get('clearink').onclick = () => ink.discard();
   get('backstroke').onclick = () => { ink.strokes.pop(); ink.redraw(); ink.schedule(); };
   get('convert').onclick = () => ink.finish(true);
+  setupReview(ink);
   toggle.disabled = false;
   toggle.onclick = async () => {
     if (ink.strokes.length || ink.current) return toast('Convert or clear your ink first');
