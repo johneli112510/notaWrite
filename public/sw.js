@@ -6,7 +6,7 @@
 // the network is gone - otherwise a redeploy would leave people on a stale app
 // until someone remembered to bump a version string by hand.
 
-const VERSION = 'notawrite-v14';
+const VERSION = 'notawrite-v15';
 const APP_CACHE = `${VERSION}-app`;
 const BIG_CACHE = `${VERSION}-static`;
 

@@ -59,7 +59,7 @@ export class Engraver {
   // scale is held roughly constant so notation stays a comfortable size, and
   // the page width follows the container - a narrow screen gets fewer bars per
   // system rather than smaller notes.
-  setLayout({ width = 1400, scale = 68, staves = 1 } = {}) {
+  setLayout({ width = 1400, scale = 68, wideBars=false, staves = 1 } = {}) {
     // Four staves can breathe; twelve cannot, or the page runs for a mile.
     const staffGap = staves > 8 ? 4 : staves > 4 ? 6 : 10;
     this.toolkit.setOptions({
@@ -68,7 +68,7 @@ export class Engraver {
       pageHeight: 60000,
       adjustPageHeight: true,
       adjustPageWidth: false,
-      breaks: 'auto',
+      breaks: wideBars?'encoded':'auto',
       // Always justify the final system. Correct for print, wrong for an
       // editor, where a half-empty last line reads as a bug.
       minLastJustification: 0,

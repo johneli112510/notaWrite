@@ -1,4 +1,4 @@
-import {readPhrase} from './phrase.js';
+import {readPhrase,readSketch} from './phrase.js';
 // The pencil layer: a canvas over the score that captures strokes, hands
 // groups to the recogniser, and clears once the note has landed.
 
@@ -285,12 +285,19 @@ export class InkCanvas {
     clearTimeout(this.timer);
     this.changed();
     if (!this.strokes.length) return;
+    if(this.sketch) {
+      const items=this.readings();
+      if(items[0]?.result.phraseSlur)this.timer=setTimeout(()=>this.finish(),450);
+      const ready=items.every(i=>i.result?.dur);
+      this.onResult({message:ready?items.length+' notes · add a slur or tap Convert':'Keep writing · '+(items[0]?.result.reason||'add stems and beams')});
+      return;
+    }
     if (this.pause) this.timer = setTimeout(() => this.finish(), this.pause);
     else this.preview();
   }
 
   readings() {
-    return readPhrase(this.recognizer,this.strokes);
+    return (this.sketch?readSketch:readPhrase)(this.recognizer,this.strokes);
   }
 
   preview() {
@@ -303,7 +310,7 @@ export class InkCanvas {
     // Resolve all staff positions before engraving can move any bars.
     const items = reviewed || this.readings();
     const invalid = items.find(({result:r}) => !r || ['pending','miss'].includes(r.kind));
-    if (invalid || (items.length > 1 && items.some(({result:r}) => !r.dur))) {
+    if (!items.length || invalid || (items.length > 1 && items.some(({result:r}) => !r.dur))) {
       this.onResult({message:(invalid ? describe(invalid.result) : 'Write gestures separately') + ' · Undo stroke or clear'});
       return;
     }
@@ -313,7 +320,7 @@ export class InkCanvas {
     }
     // Keep connected notes together. A group that cannot fit stays in ink
     // so the writer can correct it without silently splitting it over bars.
-    if(items.some(item=>item.result.beam)) {
+    if(items[0].result.sketch || items.some(item=>item.result.beam)) {
       const first=items[0].result;
       const same=items.every(({result:r},i)=>r.part===first.part && r.mi===first.mi &&
         r.vi===first.vi && r.index===first.index && r.dur);
@@ -328,6 +335,10 @@ export class InkCanvas {
         if(r.beam)el.beam=r.beam;
         return el;
       });
+      if(first.phraseSlur && elements.length>1) {
+        elements[0].slur=true;
+        elements[0].slurEnd=elements.at(-1).id;
+      }
       const {part,mi,vi,index}=first;
       const ed=this.editor;
       this.discard();

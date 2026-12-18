@@ -135,8 +135,9 @@ function controlEventsXml(part, mi, staffNumber) {
         }
       }
 
-      if (el.slur && els[i + 1]) {
-        bits.push(`<slur staff="${staffNumber}" startid="${id}" endid="#${esc(els[i + 1].id)}"/>`);
+      const end=el.slurEnd?els.slice(i+1).find(n=>n.id===el.slurEnd):els[i+1];
+      if (el.slur && end) {
+        bits.push(`<slur staff="${staffNumber}" startid="${id}" endid="#${esc(end.id)}"/>`);
       }
     });
   }

@@ -67,9 +67,10 @@ export class Editor {
     const width = Math.max(320, this.container.clientWidth - 8);
     // Slightly smaller notation on a phone, full size on a tablet or desktop.
     const scale = Math.round((width < 560 ? 58 : width < 900 ? 64 : 68) * (this.zoom || 1));
-    this.engraver.setLayout({ width, scale, staves: this.score.parts.length });
+    this.engraver.setLayout({ width, scale, wideBars:this.wideBars, staves: this.score.parts.length });
 
-    const mei = scoreToMei(this.score);
+    let mei = scoreToMei(this.score);
+    if(this.wideBars)mei=mei.split('</measure>').map((s,i,a)=>i>0 && i<a.length-1?'<sb/>'+s:s).join('</measure>');
     this.lastMei = mei;
 
     const target = this.pages || this.container;
@@ -983,7 +984,7 @@ export class Editor {
 
   toggleSlur() {
     this.withSelected(({ element }) => {
-      this.history.do({ type: 'patchElement', elementId: element.id, patch: { slur: !element.slur } });
+      this.history.do({ type: 'patchElement', elementId: element.id, patch: { slur: !element.slur, slurEnd:null } });
     });
   }
 

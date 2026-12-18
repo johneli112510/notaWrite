@@ -122,3 +122,77 @@ export function readPhrase(reader,strokes) {
   }
   return items;
 }
+
+// Short diagonal heads and detached stems. In phrase mode the writer can
+// return for accidentals and a slur after completing both beam groups.
+export function readSketch(reader, strokes) {
+  const staff=reader.editor.container.querySelector('g.staff');
+  const gap=staff && staffGeometry(staff)?.gap*Math.abs(staff.getScreenCTM()?.a);
+  if(!gap)return [];
+  const marks=strokes.map(s=>analyse(s,gap));
+  const fail=reason=>[{group:strokes,result:{kind:'miss',reason}}];
+  const arcs=marks.filter(m=>{
+    if(m.w<4 || m.stroke.length<5)return false;
+    const a=m.stroke[0],b=m.stroke.at(-1);
+    if(Math.abs(a.x-b.x)<.9*m.w*gap)return false;
+    const mid=m.stroke.filter(p=>Math.abs(p.x/gap-m.x)<m.w*.22);
+    return mid.length && mid.every(p=>m.lineY(p.x/gap)-p.y/gap>.62);
+  });
+  if(arcs.length>1)return fail('Use one slur per phrase');
+  const bare=marks.filter(m=>!arcs.includes(m));
+  const {used,signs}=accidentals(bare);
+  const free=bare.filter(m=>!used.has(m));
+  const heads=free.filter(m=>m.straight && m.w>.13 && m.w<1.25 && m.h>.23 && m.h<1.38 &&
+    m.h/m.w>.42 && m.h/m.w<4 &&
+    (m.stroke[0].x-m.stroke.at(-1).x)*(m.stroke[0].y-m.stroke.at(-1).y)<0).sort((a,b)=>a.x-b.x);
+  if(!heads.length && !arcs.length)return readPhrase(reader,strokes);
+  if(!heads.length)return fail('Draw short diagonal heads first');
+  const stems=free.filter(m=>m.stem && m.h>1.55 && !heads.includes(m));
+  const lines=free.filter(m=>!heads.includes(m)&&!stems.includes(m));
+  const items=[];
+  for(const h of heads) {
+    const near=stems.filter(s=>Math.abs(s.x-h.x)<1.05 &&
+      Math.min(Math.abs(s.t-h.y),Math.abs(s.d-h.y))<1.55)
+      .sort((a,b)=>Math.abs(a.x-h.x)-Math.abs(b.x-h.x));
+    if(!near.length)return fail('Add a stem to each diagonal head');
+    const s=near[0];
+    stems.splice(stems.indexOf(s),1);
+    const result=reader.read([h.stroke],{fallback:true});
+    if(!result.dur)return fail('Keep noteheads on one staff');
+    items.push({h,s,tip:Math.abs(s.t-h.y)<Math.abs(s.d-h.y)?s.d:s.t,
+      group:[h.stroke,s.stroke],result});
+  }
+  const first=items[0].result;
+  if(stems.length || items.some(({result:r})=>r.part!==first.part || r.mi!==first.mi || r.index!==first.index))
+    return fail('Use one open space in a single bar and check stray stems');
+  for(const sign of signs){
+    const target=items.find(({h})=>h.x>sign.x && h.x-sign.x<2.35 && Math.abs(h.y-sign.y)<1.45);
+    if(!target || target.result.accid)return fail('Place the accidental just before its note');
+    target.result.accid=sign.accid;
+    target.group.push(...sign.pieces.map(p=>p.stroke));
+  }
+  for(const line of lines){
+    if(!line.straight || line.w<1.4 || line.h>line.w*.6)return fail('Check the beam or accidental');
+    const members=items.filter(({s})=>s.x>=line.l-1.1 && s.x<=line.r+1.1);
+    if(members.length<2 || Math.abs(members[0].s.x-line.l)>1.2 ||
+      Math.abs(members.at(-1).s.x-line.r)>1.2 ||
+      members.some(({s,tip})=>Math.abs(tip-line.lineY(s.x))>1.26))
+      return fail('Join the free stem ends with the beam');
+    const prior=members[0].result.beam;
+    if(members.some(i=>i.result.beam!==prior || i.result.dur===16) ||
+       (prior && items.filter(i=>i.result.beam===prior).length!==members.length))
+      return fail('Check overlapping beams');
+    const beam=prior||newId('bm');
+    members.forEach(i=>Object.assign(i.result,{beam,dur:prior?16:8}));
+    members[0].group.push(line.stroke);
+  }
+  if(arcs.length){
+    const arc=arcs[0],last=items.at(-1);
+    if(items.length<2 || Math.abs(arc.l-items[0].h.x)>2 || Math.abs(arc.r-last.h.x)>2 ||
+       arc.t>=Math.min(...heads.map(h=>h.y)))return fail('Arch the slur over the first and last notes');
+    first.phraseSlur=true;
+    items[0].group.push(arc.stroke);
+  }
+  first.sketch=true;
+  return items;
+}

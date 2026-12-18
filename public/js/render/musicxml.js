@@ -148,11 +148,14 @@ export function scoreToMusicXML(score) {
       const voices = measure.voices.map((voice, vi) => {
         const notes = voice.elements
           .map((el,i)=>{
-            const xml=elementXml(el,vi+1,wordpos.get(el.id));
+            let xml=elementXml(el,vi+1,wordpos.get(el.id));
+            const start=el.slur && el.slurEnd && voice.elements.some(n=>n.id===el.slurEnd);
+            const stop=voice.elements.some(n=>n.slur && n.slurEnd===el.id);
+            if(start||stop)xml=xml.replace(/<lyric |<\/note>/,m=>'<notations><slur type="'+(start?'start':'stop')+'"/></notations>'+m);
             const edge=beamEdges(voice.elements,i);
             if(!edge)return xml;
             const beam=[1,2].slice(0,el.dur===16?2:1).map(n=>`<beam number="${n}">${edge}</beam>`).join('');
-            return xml.replace(/<lyric |<\/note>/,match=>beam+match);
+            return xml.replace(/<notations>|<lyric |<\/note>/,match=>beam+match);
           }).join('');
         // A second or later voice has to be rewound to the start of the bar.
         const backup = vi > 0 ? `<backup><duration>${measureDivisions(measure.voices[vi - 1])}</duration></backup>` : '';
@@ -276,7 +279,7 @@ export function musicXmlToScore(xmlText) {
         if(beats && beatType){count=+beats;unit=+beatType;}
       }
 
-      const openBeams=new Map();
+      const openBeams=new Map(), openSlurs=new Map();
       measureEl.querySelectorAll(':scope > note').forEach((noteEl) => {
         if(Number(text(noteEl,'staff')||1)!==staff)return;
         const voiceNumber = Number(text(noteEl, 'voice') || 1);
@@ -328,6 +331,14 @@ export function musicXmlToScore(xmlText) {
         }
 
         const note = makeNote({ pname: step, oct, accid, dur, dots });
+        for(const arc of noteEl.querySelectorAll(':scope > notations > slur')){
+          const key=voiceNumber+'/'+(arc.getAttribute('number')||1);
+          if(arc.getAttribute('type')==='start')openSlurs.set(key,note);
+          else if(arc.getAttribute('type')==='stop' && openSlurs.has(key)){
+            Object.assign(openSlurs.get(key),{slur:true,slurEnd:note.id});
+            openSlurs.delete(key);
+          }
+        }
         const edge = noteEl.querySelector(':scope > beam[number="1"], :scope > beam:not([number])')?.textContent.trim();
         if(edge==='begin')openBeams.set(voiceNumber,newId('bm'));
         if(edge && openBeams.has(voiceNumber))note.beam=openBeams.get(voiceNumber);
