@@ -397,14 +397,22 @@ function escapeHtml(value) {
 
 // --- chrome ---------------------------------------------------------------
 
+function deleteSelected(){
+  const ink=window.notaWrite?.ink;
+  if(ink?.current || ink?.strokes.length) return toast('Finish or clear your handwriting before deleting.');
+  editor.deleteSelection();
+}
+
 function syncChrome() {
   if (!editor) return;
   $('#location').textContent = 'Bar '+(editor.focusBar+1)+' of '+history.score.parts[0].measures.length;
   workspace?.sync();
   const { armed } = editor;
+  const writing=document.body.classList.contains('is-writing');
+  $('[data-delete]').disabled=!editor.selection;
 
   document.querySelectorAll('[data-dur]').forEach((pad) => {
-    pad.classList.toggle('is-on', Number(pad.dataset.dur) === armed.dur && !armed.rest);
+    pad.classList.toggle('is-on', !writing && Number(pad.dataset.dur) === armed.dur && !armed.rest);
   });
   $('[data-dot]').classList.toggle('is-on', armed.dots > 0);
   $('[data-rest]').classList.toggle('is-on', armed.rest);
@@ -474,7 +482,7 @@ function wireChrome() {
       return;
     }
 
-    if (d.dur) { editor.setRestMode(false); editor.setDuration(Number(d.dur)); }
+    if (d.dur) { if(document.body.classList.contains("is-writing"))return; editor.setRestMode(false); editor.setDuration(Number(d.dur)); }
     else if ('dot' in d) editor.toggleDot();
     else if ('tie' in d) editor.toggleTie();
     else if ('slur' in d) editor.toggleSlur();
@@ -485,7 +493,7 @@ function wireChrome() {
       editor.setChordMode(on);
       if (on && !editor.selection) toast('Chord: tap a note first, then tap the pitches to stack');
     }
-    else if ('delete' in d) editor.deleteSelection();
+    else if ('delete' in d) deleteSelected();
     else if (d.artic) editor.toggleArtic(d.artic);
     else if (d.orn) editor.setOrnament(d.orn);
     else if ('fermata' in d) editor.toggleFermata();
@@ -675,7 +683,7 @@ function wireKeyboard() {
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveCloud(); return; }
     if (mod) return;
 
-    const index = DURATIONS.indexOf(0);
+    if(document.body.classList.contains('is-writing') && /^[1-7]$/.test(e.key)) {e.preventDefault();return;}
     switch (e.key) {
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': {
         const dur = DURATIONS[Number(e.key) - 1];
@@ -694,12 +702,11 @@ function wireKeyboard() {
       case 'ArrowDown': editor.transposeSelection(e.shiftKey ? -7 : -1); e.preventDefault(); break;
       case 'ArrowLeft': editor.moveSelection(-1); e.preventDefault(); break;
       case 'ArrowRight': editor.moveSelection(1); e.preventDefault(); break;
-      case 'Backspace': case 'Delete': editor.deleteSelection(); e.preventDefault(); break;
+      case 'Backspace': case 'Delete': deleteSelected(); e.preventDefault(); break;
       case 'Escape': editor.select(null); break;
       case ' ': togglePlay(); e.preventDefault(); break;
       default: break;
     }
-    void index;
   });
 }
 

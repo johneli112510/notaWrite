@@ -888,3 +888,10 @@ body:has(#pianobutton[aria-expanded=true]) #tapmode {background:transparent;box-
 #pdfpreview {margin:14px 0 6px;max-height:32vh;overflow:auto;background:white;border:1px solid var(--line);border-radius:12px}
 #pdfpreview img {display:block;min-width:420px;width:100%}
 #pdfdialog .dialogbuttons {flex-wrap:wrap}
+
+body.is-writing .pal--durations {display:none!important}
+.pad[data-delete] {flex-direction:column-reverse;gap:1px}
+.pad[data-delete] .pad__svg {height:23px}
+.pad[data-delete]:disabled {opacity:.42}
+.pad[data-delete]:enabled {color:#a52a33;background:#fff3f3}
+.sheet g.mRest, .sheet [data-id$="-mrest"] {display:none!important}

@@ -236,13 +236,13 @@ function readGroup(strokes, geo) {
 
 /// Note value from what was actually drawn: a hollow head with no stem is a
 /// semibreve, a filled head with a stem and two flags is a semiquaver.
-function durationFrom(read, fallbackDur) {
+function durationFrom(read) {
   const head = read.heads[0];
-  if (!head) return fallbackDur;
+  if (!head) return 4;
 
   const hollow = head.resolved === 'notehead-hollow';
   if (hollow) return read.stems > 0 ? 2 : 1;
-  if (read.stems === 0) return fallbackDur;
+  if (read.stems === 0) return 4;
   if (read.flags <= 0) return 4;
   return Math.min(64, 4 * Math.pow(2, read.flags));
 }
@@ -454,7 +454,7 @@ export class Recognizer {
       }
 
       if (notes.length >= 2) {
-        const rawDur = durationFrom(read, editor.armed.dur);
+        const rawDur = durationFrom(read);
         const dots = read.labels.includes('dot') ? 1 : 0;
         const fitted = fitToBar(editor.score, part, mi, vi, rawDur, dots);
         const centre = read.heads.reduce(
@@ -480,7 +480,7 @@ export class Recognizer {
       const hb = head.bounds;
       const { pname, oct } = pitchAt((hb.minY + hb.maxY) / 2, geo, clefAt(part, mi));
 
-      const rawDur = durationFrom(read, editor.armed.dur);
+      const rawDur = durationFrom(read);
       const dots = read.labels.filter((l) => l === 'dot').length > 0 ? 1 : 0;
       const fitted = fitToBar(editor.score, part, mi, vi, rawDur, dots);
 

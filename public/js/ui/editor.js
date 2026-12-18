@@ -445,6 +445,13 @@ export class Editor {
   // --- selection ---------------------------------------------------------
 
   select(id) {
+    this.selectedHead = null;
+    const head=id && this.container.querySelector('g.chord g.note[data-id="'+cssEscape(id)+'"]');
+    if(head) {
+      this.selectedHead=id;
+      id=head.closest('g.chord').dataset.id;
+      this.headParent=id;
+    }
     this.selection = id;
     const hit = id ? findElement(this.score, id) : null;
     if (hit) {
@@ -462,7 +469,7 @@ export class Editor {
   refreshHighlight() {
     this.container.querySelectorAll('.is-selected').forEach((el) => el.classList.remove('is-selected'));
     if (!this.selection) return;
-    const el = this.container.querySelector(`[data-id="${cssEscape(this.selection)}"]`);
+    const el = this.container.querySelector(`[data-id="${cssEscape(this.headParent===this.selection && this.selectedHead || this.selection)}"]`);
     if (el) {
       el.classList.add('is-selected');
       scrollIntoViewIfNeeded(el, this.container);
@@ -719,10 +726,25 @@ export class Editor {
     const hit = findElement(this.score, this.selection);
     if (!hit) return;
     const { part, mi, vi, ei } = hit;
-    const voice = part.measures[mi].voices[vi];
-    const neighbour = voice.elements[ei + 1] || voice.elements[ei - 1];
+    const chord=hit.element;
+    if(chord.kind==='chord' && chord.notes.some(n=>n.id===this.selectedHead) && chord.notes.length>1){
+      const notes=chord.notes.filter(n=>n.id!==this.selectedHead);
+      const element={...chord,notes};
+      if(notes.length===1){
+        Object.assign(element,notes[0],{kind:'note',id:chord.id});
+        delete element.notes;
+      }
+      this.history.transact(()=>{
+        this.history.do({type:'removeElement',partId:part.id,mi,vi,index:ei});
+        this.history.do({type:'insertElement',partId:part.id,mi,vi,index:ei,element});
+      });
+      this.selectedHead=null;
+      this.selection=null;
+      this.render();
+      return;
+    }
     this.history.do({ type: 'removeElement', partId: part.id, mi, vi, index: ei });
-    this.selection = neighbour ? neighbour.id : null;
+    this.selection = null;
     this.render();
   }
 

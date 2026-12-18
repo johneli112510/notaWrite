@@ -12,6 +12,7 @@ export function setupPencil(editor, toast) {
     for (const id of ['clearink','backstroke','convert','editink']) get(id).disabled = empty;
     if (empty) status.textContent = 'Draw a notehead and stem on the staff.';
   };
+  timing.value='850';
   timing.onchange = () => {
     ink.pause = Number(timing.value);
     ink.schedule();
@@ -32,7 +33,9 @@ export function setupPencil(editor, toast) {
       bar.hidden = !on;
       toggle.setAttribute('aria-pressed', String(on));
       document.body.classList.toggle('is-writing', on);
+      for(const pad of document.querySelectorAll('.pal--durations [data-dur]')) pad.disabled=on;
       ink.setEnabled(on);
+      editor.onStateChange(editor);
       ink.changed();
     } catch { toast('Pencil model unavailable. Reconnect and try again.'); }
     finally { toggle.disabled = false; }

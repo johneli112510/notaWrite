@@ -150,6 +150,14 @@ export class InkCanvas {
 
     if (event.pointerType === 'pen') this.ignoreUntil = performance.now() + 250;
     if (event.type !== 'pointercancel') this.addPoint(event, true);
+    const points=this.current.points, start=points[0];
+    if(event.type!=='pointercancel' && !this.strokes.length &&
+       points.every(p=>Math.hypot(p.x-start.x,p.y-start.y)<4)) {
+      this.current=null;
+      this.redraw();
+      this.passThrough(event);
+      return;
+    }
     if (event.type !== 'pointercancel' && this.current.points.length >= MIN_POINTS) {
       this.strokes.push(this.current.points);
     }
@@ -188,7 +196,7 @@ export class InkCanvas {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (!this.current && !this.strokes.length && travelled < TAP_SLOP) this.passThrough(event);
+      if (up.type==="pointerup" && !this.current && !this.strokes.length && travelled < TAP_SLOP) this.passThrough(event);
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
@@ -203,7 +211,19 @@ export class InkCanvas {
     this.canvas.style.pointerEvents = previous;
 
     const hit = under && under.closest && under.closest('g.note, g.rest, g.chord');
-    if (hit && hit.dataset.id) this.editor.select(hit.dataset.id);
+    let target=hit;
+    if(!target) {
+      // Allow near misses on hollow heads and narrow rests, never across a bar.
+      let best=13;
+      for(const node of this.container.querySelectorAll('g.note .notehead, g.rest')) {
+        const b=node.getBoundingClientRect();
+        const distance=Math.hypot(event.clientX-b.x-b.width/2,event.clientY-b.y-b.height/2);
+        if(distance<best){best=distance;target=node.closest('g.note,g.rest');}
+      }
+    }
+    const id=target?.dataset.id;
+    this.editor.select(id || null);
+    this.onResult({message:id?'Selected · press Delete to remove':'Draw a notehead and stem on the staff.'});
   }
 
   addPoint(event, draw = false) {
