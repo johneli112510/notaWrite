@@ -188,6 +188,7 @@
 </aside>
 
 <section hidden id="inkbar" aria-label="Handwriting tools">
+  <button class="btn" id="calibrate">Calibrate</button>
   <select aria-label="Recognition timing" id="timing">
     <option value="-2">Phrase · auto 2.2 s</option><option value="-1">Phrase · slur to finish</option><option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
   </select>
@@ -213,6 +214,18 @@
    <div class="dialogbuttons"><button class="btn" type="button" data-close>Back to ink</button><button class="btn btn--primary" id="applyink">Apply to score</button></div>
   </div>
  </form>
+</dialog>
+<dialog class="studio" id="personal" aria-labelledby="personalTitle">
+  <small>MY PENCIL · 0.9.4</small>
+  <h2 id="personalTitle">Teach notaWrite your handwriting</h2>
+  <p>Use Apple Pencil or a mouse. Keep the notehead on the green line. Write the whole symbol as you normally would, including any stem or flag.</p>
+  <label>I'm drawing <select id="sampleDur"><option value="4">Quarter note</option><option value="2">Half note</option><option value="1">Whole note</option><option value="8">Eighth note</option></select></label>
+  <canvas id="practiceInk" width="1120" height="620" aria-label="Draw a note on the middle staff line"></canvas>
+  <output id="sampleMessage"></output>
+  <div class="dialogbuttons"><button class="btn" id="retryInk">Redraw</button><button class="btn btn--primary" id="learnInk">Save example</button><button class="btn" id="profileDone">Done</button></div>
+  <p id="profileCount"></p>
+  <p>The last five examples per duration stay on this device. Try two or three variations, then choose Auto in Pencil mode.</p>
+  <form method="dialog" class="dialogbuttons"><button type="button" class="btn" id="resetProfile">Reset examples</button></form>
 </dialog>
 <dialog id="writing">
   <h2>Writing with Pencil</h2>

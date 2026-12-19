@@ -1,3 +1,4 @@
+import {setupPersonal} from './personal.js';
 import {staffGeometry} from '../render/engraver.js';
 import {describe} from './inkcanvas.js';
 import {clefAt} from '../model/score.js';
@@ -73,6 +74,7 @@ export function setupPencil(editor, toast) {
   get('backstroke').onclick = () => { ink.strokes.pop(); ink.redraw(); ink.schedule(); };
   get('convert').onclick = () => ink.finish(true);
   setupReview(ink);
+  setupPersonal(ink);
   toggle.disabled = false;
   toggle.onclick = async () => {
     if (ink.strokes.length || ink.current) return toast('Convert or clear your ink first');

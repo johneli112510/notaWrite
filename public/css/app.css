@@ -895,3 +895,16 @@ body.is-writing .pal--durations {display:none!important}
 .pad[data-delete]:disabled {opacity:.42}
 .pad[data-delete]:enabled {color:#a52a33;background:#fff3f3}
 .sheet g.mRest, .sheet [data-id$="-mrest"] {display:none!important}
+#personal {width:min(610px,95vw);max-height:93dvh;overflow:auto}
+#practiceInk {display:block;width:100%;height:auto;touch-action:none;background:white;outline:1px solid #cfdee3;border-radius:12px;margin:12px 0;cursor:crosshair}
+#personal .dialogbuttons {flex-wrap:wrap;gap:8px}
+#personal p,#personal output {font-size:14px;line-height:1.45}
+#sampleMessage {display:block;color:#075e55;min-height:42px;font-weight:600}
+#personal select {padding:8px 12px;background:white;color:#14344a;border:1px solid #bdd0da;border-radius:8px}
+#profileCount {color:#526779}
+@media(max-height:850px) {
+  #personal {padding:18px 24px}
+  #personal p,#personal h2,#personal .dialogbuttons {margin:6px 0}
+  #practiceInk {width:min(100%,62dvh);margin:9px auto}
+  #sampleMessage {min-height:22px}
+}

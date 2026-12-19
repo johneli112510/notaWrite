@@ -6,6 +6,7 @@
 // division is deliberate: position is exact, and asking a network to guess
 // what we can measure only adds error.
 
+import {personalMatch} from './personal.js';
 import { classify, isLoaded } from './classify.js';
 import { boundsOf, pathLength } from './features.js';
 import { staffGeometry, toStaffSpace } from '../render/engraver.js';
@@ -398,6 +399,10 @@ export class Recognizer {
         target.element.kind==='note'?target.element.id:null};
     };
     if(override.accid) return mark(override.accid);
+    const personal=personalMatch(local,gap);
+    if(personal)return {...here,kind:'note',dur:personal.dur,dots:0,
+      ...pitchAt(personal.y,geo,clefAt(part,mi)),accid:editor.armed.accid||null,personal:true};
+    if(override.personalOnly)return null;
     if(local.length===1){
       const points=local[0], start=points[0], end=points.at(-1);
       // A short shaded block sits on the middle line or hangs below line four.

@@ -6,14 +6,14 @@
 // the network is gone - otherwise a redeploy would leave people on a stale app
 // until someone remembered to bump a version string by hand.
 
-const VERSION = 'notawrite-v16';
+const VERSION = 'notawrite-v17';
 const APP_CACHE = `${VERSION}-app`;
 const BIG_CACHE = `${VERSION}-static`;
 
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js',
-  './js/model/beams.js', './js/ink/phrase.js', './js/ink/review.js',
+  './js/model/beams.js', './js/ink/personal.js', './js/ink/phrase.js', './js/ink/review.js',
   './version.json', './vendor/verovio-toolkit-wasm.js', './js/ink/pencil.js', './js/ink/inkcanvas.js',
   './js/ink/recognize.js', './js/ink/classify.js', './js/ink/features.js', './js/ink/model.json',
   './js/model/rational.js', './js/model/score.js', './js/model/ops.js', './js/model/history.js',

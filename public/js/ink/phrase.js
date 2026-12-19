@@ -167,9 +167,10 @@ export function readSketch(reader, strokes) {
     if(!near.length)return fail('Check the stem at note '+(items.length+1));
     const {s,tip}=near[0];
     stems.splice(stems.indexOf(s),1);
-    const result=reader.read([h.stroke],{fallback:true});
+    const match=reader.read([h.stroke,s.stroke],{personalOnly:true});
+    const result=match?.personal ? match : reader.read([h.stroke],{fallback:true});
     if(!result.dur)return fail('Keep noteheads on one staff');
-    if(oval(h) && pathLength(h.stroke)<2.07*gap*(h.w+h.h))result.dur=2;
+    if(!result.personal && oval(h) && pathLength(h.stroke)<2.07*gap*(h.w+h.h))result.dur=2;
     items.push({h,s,tip:tip.y/gap,tipX:tip.x/gap,group:[h.stroke,s.stroke],result});
   }
   const first=items[0].result;
