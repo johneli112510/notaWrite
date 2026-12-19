@@ -152,7 +152,7 @@ export class InkCanvas {
     if (event.type !== 'pointercancel') this.addPoint(event, true);
     const points=this.current.points, start=points[0];
     if(event.type!=='pointercancel' && !this.strokes.length &&
-       points.every(p=>Math.hypot(p.x-start.x,p.y-start.y)<4)) {
+       points.every(p=>Math.hypot(p.x-start.x,p.y-start.y)<(this.sketch?2:4))) {
       this.current=null;
       this.redraw();
       this.passThrough(event);
@@ -288,8 +288,10 @@ export class InkCanvas {
     if(this.sketch) {
       const items=this.readings();
       if(items[0]?.result.phraseSlur)this.timer=setTimeout(()=>this.finish(),450);
+      else if(this.autoPhrase && items.length && items.every(i=>i.result?.dur))
+        this.timer=setTimeout(()=>this.finish(),2200);
       const ready=items.every(i=>i.result?.dur);
-      this.onResult({message:ready?items.length+' notes · add a slur or tap Convert':'Keep writing · '+(items[0]?.result.reason||'add stems and beams')});
+      this.onResult({message:ready?items.map(i=>describe(i.result).split(' · ')[0]).join('  ')+(items[0]?.result.phraseSlur?' · slur':this.autoPhrase?' · pause to convert':' · slur or Convert'):'Keep writing · '+(items[0]?.result.reason||'add stems and beams')});
       return;
     }
     if (this.pause) this.timer = setTimeout(() => this.finish(), this.pause);
@@ -309,6 +311,7 @@ export class InkCanvas {
     clearTimeout(this.timer);
     // Resolve all staff positions before engraving can move any bars.
     const items = reviewed || this.readings();
+    this.saveReading?.(items);
     const invalid = items.find(({result:r}) => !r || ['pending','miss'].includes(r.kind));
     if (!items.length || invalid || (items.length > 1 && items.some(({result:r}) => !r.dur))) {
       this.onResult({message:(invalid ? describe(invalid.result) : 'Write gestures separately') + ' · Undo stroke or clear'});
@@ -327,7 +330,7 @@ export class InkCanvas {
       const room=roomInBar(this.editor.score,first.part,first.mi,first.vi);
       const left=items.reduce((sum,{result:r})=>sum.sub(elementDuration(r)),room);
       if(!same || left.num<0) {
-        this.onResult({message:'Beam needs one open space in a bar. Edit the values or redraw.'});
+        this.onResult({message:'Check remaining beats and note lengths. Your ink is still here.'});
         return;
       }
       const elements=items.map(({result:r})=>{

@@ -189,7 +189,7 @@
 
 <section hidden id="inkbar" aria-label="Handwriting tools">
   <select aria-label="Recognition timing" id="timing">
-    <option value="-1">Phrase · slur to finish</option><option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
+    <option value="-2">Phrase · auto 2.2 s</option><option value="-1">Phrase · slur to finish</option><option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
   </select>
   <button class="btn" id="backstroke" disabled>Undo stroke</button>
   <button class="btn" id="editink" disabled>Edit reading</button>
@@ -216,6 +216,9 @@
 </dialog>
 <dialog id="writing">
   <h2>Writing with Pencil</h2>
+  <button type="button" class="btn" id="inksample" disabled>Save ink sample</button>
+  <p id="sampleinfo">Save the current or last reading for troubleshooting. Includes strokes, staff positions and recognition results. No automatic upload.</p>
+  <p><b>Phrase · auto</b> Draw diagonal marks in either direction and separate stems. Mix in oval heads. Pause 2.2 seconds when ready. Choose Phrase · slur to finish if you like longer pauses. The choice is saved on this device.</p>
   <p><b>Phrase</b> Choose Phrase for a wide bar. Make a short / at each pitch, add separate stems and join their free ends. Add sharps before the heads. Finish with a smooth arc above the entire group or tap Convert without a slur. Use Auto for ordinary oval notes.</p>
   <p>Write on the staff with Apple Pencil or a mouse. Use a finger to scroll. Leave space between notes.</p>
   <p><b>♩ Quarter</b> Fill a small oval with two loops. Add a separate vertical stem touching its edge.</p>

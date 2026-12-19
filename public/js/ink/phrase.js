@@ -132,35 +132,45 @@ export function readSketch(reader, strokes) {
   const marks=strokes.map(s=>analyse(s,gap));
   const fail=reason=>[{group:strokes,result:{kind:'miss',reason}}];
   const arcs=marks.filter(m=>{
-    if(m.w<4 || m.stroke.length<5)return false;
+    if(m.w<2.5 || m.stroke.length<4)return false;
     const a=m.stroke[0],b=m.stroke.at(-1);
     if(Math.abs(a.x-b.x)<.9*m.w*gap)return false;
     const mid=m.stroke.filter(p=>Math.abs(p.x/gap-m.x)<m.w*.22);
-    return mid.length && mid.every(p=>m.lineY(p.x/gap)-p.y/gap>.62);
+    const lift=mid.map(p=>m.lineY(p.x/gap)-p.y/gap).sort((a,b)=>a-b);
+    return lift.length && lift[Math.floor(lift.length/2)]>.55;
   });
   if(arcs.length>1)return fail('Use one slur per phrase');
   const bare=marks.filter(m=>!arcs.includes(m));
   const {used,signs}=accidentals(bare);
   const free=bare.filter(m=>!used.has(m));
-  const heads=free.filter(m=>m.straight && m.w>.13 && m.w<1.25 && m.h>.23 && m.h<1.38 &&
-    m.h/m.w>.42 && m.h/m.w<4 &&
-    (m.stroke[0].x-m.stroke.at(-1).x)*(m.stroke[0].y-m.stroke.at(-1).y)<0).sort((a,b)=>a.x-b.x);
-  if(!heads.length && !arcs.length)return readPhrase(reader,strokes);
-  if(!heads.length)return fail('Draw short diagonal heads first');
-  const stems=free.filter(m=>m.stem && m.h>1.55 && !heads.includes(m));
+  const slash=m=>m.w>.12 && m.w<1.45 && m.h>.19 && m.h<1.48 &&
+    m.h/m.w>.32 && m.h/m.w<4.6 &&
+    Math.abs(m.stroke.at(-1).y-m.stroke[0].y)>.55*m.h*gap &&
+    pathLength(m.stroke)<1.5*gap*Math.hypot(m.w,m.h);
+  const oval=m=>m.w>.42 && m.w<2 && m.h>.32 && m.h<1.6 &&
+    pathLength(m.stroke)>.98*gap*(m.w+m.h) && !slash(m);
+  const heads=free.filter(m=>slash(m)||oval(m)).sort((a,b)=>a.x-b.x);
+  if(!heads.some(slash) && !arcs.length)return readPhrase(reader,strokes);
+  if(!heads.length)return fail('Draw the noteheads first');
+  // Use the actual ends of tilted stems, not their horizontal midpoint.
+  const stems=free.filter(m=>m.straight && m.h>1.48 && m.w<m.h*.55);
   const lines=free.filter(m=>!heads.includes(m)&&!stems.includes(m));
   const items=[];
   for(const h of heads) {
-    const near=stems.filter(s=>Math.abs(s.x-h.x)<1.05 &&
-      Math.min(Math.abs(s.t-h.y),Math.abs(s.d-h.y))<1.55)
-      .sort((a,b)=>Math.abs(a.x-h.x)-Math.abs(b.x-h.x));
-    if(!near.length)return fail('Add a stem to each diagonal head');
-    const s=near[0];
+    const near=stems.flatMap(s=>{
+      const ends=[s.stroke[0],s.stroke.at(-1)];
+      return ends.map((p,i)=>{
+        const dx=Math.abs(p.x/gap-h.x),dy=Math.abs(p.y/gap-h.y);
+        return {s,tip:ends[1-i],dx,dy,cost:dx*dx+.7*dy*dy};
+      });
+    }).filter(e=>e.dx<1.18 && e.dy<1.58).sort((a,b)=>a.cost-b.cost);
+    if(!near.length)return fail('Check the stem at note '+(items.length+1));
+    const {s,tip}=near[0];
     stems.splice(stems.indexOf(s),1);
     const result=reader.read([h.stroke],{fallback:true});
     if(!result.dur)return fail('Keep noteheads on one staff');
-    items.push({h,s,tip:Math.abs(s.t-h.y)<Math.abs(s.d-h.y)?s.d:s.t,
-      group:[h.stroke,s.stroke],result});
+    if(oval(h) && pathLength(h.stroke)<2.07*gap*(h.w+h.h))result.dur=2;
+    items.push({h,s,tip:tip.y/gap,tipX:tip.x/gap,group:[h.stroke,s.stroke],result});
   }
   const first=items[0].result;
   if(stems.length || items.some(({result:r})=>r.part!==first.part || r.mi!==first.mi || r.index!==first.index))
@@ -172,11 +182,13 @@ export function readSketch(reader, strokes) {
     target.group.push(...sign.pieces.map(p=>p.stroke));
   }
   for(const line of lines){
-    if(!line.straight || line.w<1.4 || line.h>line.w*.6)return fail('Check the beam or accidental');
-    const members=items.filter(({s})=>s.x>=line.l-1.1 && s.x<=line.r+1.1);
-    if(members.length<2 || Math.abs(members[0].s.x-line.l)>1.2 ||
-      Math.abs(members.at(-1).s.x-line.r)>1.2 ||
-      members.some(({s,tip})=>Math.abs(tip-line.lineY(s.x))>1.26))
+    if(!line.straight || line.w<1.35 || line.h>line.w*.6)return fail('Check the beam or accidental');
+    const closest=x=>items.reduce((a,b)=>Math.abs(a.tipX-x)<=Math.abs(b.tipX-x)?a:b);
+    const left=items.indexOf(closest(line.l)),right=items.indexOf(closest(line.r));
+    const members=items.slice(left,right+1);
+    if(members.length<2 || Math.abs(members[0].tipX-line.l)>1.2 ||
+      Math.abs(members.at(-1).tipX-line.r)>1.2 ||
+      members.some(({tipX,tip})=>Math.abs(tip-line.lineY(tipX))>1.35))
       return fail('Join the free stem ends with the beam');
     const prior=members[0].result.beam;
     if(members.some(i=>i.result.beam!==prior || i.result.dur===16) ||
