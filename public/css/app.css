@@ -908,3 +908,10 @@ body.is-writing .pal--durations {display:none!important}
   #practiceInk {width:min(100%,62dvh);margin:9px auto}
   #sampleMessage {min-height:22px}
 }
+#entrymode {flex:none;width:95px;height:36px;border:1px solid #b3ccea;border-radius:9px;background:#edf5ff;color:#1558af;padding:0 7px;font:600 13px system-ui}
+body.is-writing #entrymode,body:not(.shortValues) .pal--durations :is([data-dur="32"],[data-dur="64"]):not(.is-on) {display:none}
+#shortValues {font:600 12px system-ui;color:#39627c}
+.entryGhost,.entryCursor,.entryGhost *,.entryCursor * {pointer-events:none!important}
+.sheet g.note,.sheet g.note * {touch-action:none}
+@media(max-width:920px){.gauge{display:none}.contextbar{overflow-x:auto}.contextbar>*{flex-shrink:0}}
+@media(max-width:660px){#entrymode{width:83px;font-size:12px}.contextbar #playhere{display:none}#selectioninfo{max-width:21vw}.contextbar #nextnote{font-size:11px}}

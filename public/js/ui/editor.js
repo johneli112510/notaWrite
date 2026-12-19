@@ -207,7 +207,7 @@ export class Editor {
     const staffEl = event.target.closest('g.staff');
     if (!staffEl) return;
     event.preventDefault();
-    this.insertAtPoint(staffEl, event.clientX, event.clientY);
+    this.startEntry(event,staffEl);
   }
 
   /// Drag a note up or down to change its pitch. This is the only way to do it
@@ -242,6 +242,7 @@ export class Editor {
     this.drag = drag;
 
     const onMove = (move) => {
+      if(move.pointerId!==event.pointerId)return;
       const at = toStaffSpace(drag.staffEl, move.clientX, move.clientY);
       if (!at) return;
       const steps = clamp(
@@ -256,7 +257,8 @@ export class Editor {
       this.onPitchDrag(steps);
     };
 
-    const onUp = () => {
+    const onUp = up => {
+      if(up.pointerId!==event.pointerId)return;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -264,7 +266,7 @@ export class Editor {
       drag.node.removeAttribute('transform');
       drag.node.classList.remove('is-dragging');
       this.onPitchDrag(null);
-      if (drag.moved && drag.steps !== 0) this.transposeSelection(drag.steps);
+      if (up.type==='pointerup' && drag.moved && drag.steps !== 0) this.transposeSelection(drag.steps);
     };
 
     window.addEventListener('pointermove', onMove);
@@ -320,14 +322,12 @@ export class Editor {
       ? makeRest({ dur: this.armed.dur, dots: this.armed.dots })
       : makeNote({ pname, oct, accid: this.armed.accid, dur: this.armed.dur, dots: this.armed.dots });
 
-    const insertIndex = voice ? this.insertIndexForX(staffEl, voice, point.x) : 0;
+    const anchor=this.selection && findElement(this.score,this.selection);
+    const insertIndex=anchor && anchor.part===part && anchor.mi===mi && anchor.vi===vi ?
+      anchor.ei+1 : voice ? this.insertIndexForX(staffEl,voice,point.x) : 0;
 
-    this.activePartId = part.id;
-    const placed = this.placeElement(part, mi, vi, insertIndex, element);
-    if (!placed) return;
-
-    this.selection = element.id;
-    this.render();
+    const placed=this.enter(part,mi,vi,insertIndex,element);
+    if(!placed)return;
     if (placed.spilled) {
       this.onPlacement({ spilled: true, added: placed.added, bar: placed.mi + 1 });
     }
@@ -396,11 +396,12 @@ export class Editor {
       const newMi = part.measures.length;
       this.history.transact(() => {
         this.history.do({ type: 'insertMeasure', index: newMi });
+        for(let v=1;v<=vi;v++)this.history.do({type:'insertVoice',partId:part.id,mi:newMi,vi:v});
         this.history.do({
-          type: 'insertElement', partId: part.id, mi: newMi, vi: 0, index: 0, element,
+          type: 'insertElement', partId: part.id, mi: newMi, vi, index: 0, element,
         });
       });
-      return { mi: newMi, vi: 0, index: 0, spilled: true, added: true };
+      return { mi: newMi, vi, index: 0, spilled: true, added: true };
     }
 
     const spilled = targetMi !== mi;
@@ -446,6 +447,7 @@ export class Editor {
   // --- selection ---------------------------------------------------------
 
   select(id) {
+    this.fresh=null;
     this.selectedHead = null;
     const head=id && this.container.querySelector('g.chord g.note[data-id="'+cssEscape(id)+'"]');
     if(head) {
@@ -564,6 +566,9 @@ export class Editor {
 
   setDuration(dur) {
     this.armed.dur = dur;
+    if(this.replacing || (this.fresh && this.selection===this.fresh && !this.armed.chord)){
+      this.onStateChange(this);return;
+    }
     this.withSelected(({ element, part, mi, vi }) => {
       // Room in the bar as it would be with this note taken out of it.
       const room = roomInBar(this.score, part, mi, vi).add(elementDuration(element));
@@ -581,6 +586,9 @@ export class Editor {
 
   toggleDot() {
     this.armed.dots = this.armed.dots ? 0 : 1;
+    if(this.replacing || (this.fresh && this.selection===this.fresh && !this.armed.chord)){
+      this.onStateChange(this);return;
+    }
     this.withSelected(({ element, part, mi, vi }) => {
       const dots = element.dots ? 0 : 1;
       if (dots) {
@@ -597,6 +605,9 @@ export class Editor {
 
   setAccidental(accid) {
     this.armed.accid = accid;
+    if(this.replacing || (this.fresh && this.selection===this.fresh && !this.armed.chord)){
+      this.onStateChange(this);return;
+    }
     this.withSelected(({ element }) => {
       if (element.kind !== 'note') return;
       const next = element.accid === accid ? null : accid;
@@ -606,6 +617,7 @@ export class Editor {
   }
 
   setRestMode(on) {
+    if(on)this.cancelReplace?.();
     this.armed.rest = on;
     if (on) this.armed.chord = false;
     this.onStateChange(this);
@@ -615,6 +627,7 @@ export class Editor {
   /// instead of inserting a new one along the bar. A rest cannot be stacked,
   /// so the two modes are mutually exclusive.
   setChordMode(on) {
+    if(on)this.cancelReplace?.();
     this.armed.chord = on;
     if (on) this.armed.rest = false;
     this.onStateChange(this);

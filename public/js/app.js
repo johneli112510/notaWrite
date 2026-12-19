@@ -62,6 +62,7 @@ async function boot() {
   };
 
   buildDurationPads();
+  $('.pal--durations').insertAdjacentHTML('beforeend','<button class="pad" id="shortValues" aria-expanded="false" title="Show or hide 32nd and 64th notes">More</button>');
   buildStavePickers();
   buildBarPickers();
   buildDynamicPads();
@@ -683,6 +684,9 @@ function wireKeyboard() {
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveCloud(); return; }
     if (mod) return;
 
+    if(!document.body.classList.contains('is-writing') && !e.shiftKey && /^[a-g]$/i.test(e.key)){
+      e.preventDefault();if(!e.repeat)editor.typePitch(e.key.toLowerCase());return;
+    }
     if(document.body.classList.contains('is-writing') && /^[1-7]$/.test(e.key)) {e.preventDefault();return;}
     switch (e.key) {
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': {
@@ -831,6 +835,7 @@ function switchScore(next) {
     return error('Unable to save. Export the current score and check available storage.');
   }
   playback.stop(); setPlayButton(false);
+  editor.cancelReplace?.();editor.fresh=null;
   editor.focusedBar = 0;
   editor.armed = {dur:4,dots:0,accid:null,rest:false,chord:false};
   $('#panel').hidden = true;
@@ -939,7 +944,7 @@ function wireStudio() {
   };
   for (const event of ['pointerdown','pointerup','touchend']) {
     document.addEventListener(event,e=>{
-      if (e.target.closest('#sheet,.ink,#convert')) prime();
+      if (e.target.closest('#sheet,.ink,#convert,#ivories')) prime();
     },{capture:true,passive:true});
   }
   history.onChange((score,reason)=>{

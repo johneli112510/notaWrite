@@ -13,13 +13,13 @@ with sync_playwright() as pw:
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.on('dialog',lambda d:(errors.append(d.message),d.dismiss()))
     p.goto(f'http://localhost:{server.server_port}/')
-    p.wait_for_function("window.notaWrite")
+    p.wait_for_function("!!window.notaWrite")
     ev=p.evaluate
     p.click('#newscore')
     p.fill('#newtitle','Keyboard study')
     p.select_option('#template','piano')
     p.click('#createform button[type=submit]')
-    ev('window.ed=notaWrite.editor')
+    ev('window.ed=notaWrite.editor;true')
     original=ev('ed.score')
     p.click('#pianobutton')
     def play(note):

@@ -1,3 +1,4 @@
+import {setupEntry} from './entry.js';
 import {newId,findElement, makeNote, keySignatureAlteration, keySigAt, meterAt, voiceDuration, elementDuration, findBarWithRoom} from '../model/score.js';
 
 const $ = id => document.getElementById(id);
@@ -7,6 +8,7 @@ const pitch = n => n.pname.toUpperCase()+({f:'♭',s:'♯',n:'♮',ff:'♭♭',s
 export function setupWorkspace(editor, playback, ink, toast, togglePlay) {
   const active = () => editor.score.parts.find(p=>p.id===editor.activePartId) || editor.score.parts[0];
   const hit = () => editor.selection && findElement(editor.score,editor.selection);
+  const syncEntry=setupEntry(editor,ink,toast);
   const box = $('pianobox');
   let octave = 3, writing = false, insertAfter = null;
   editor.history.onChange(()=>{insertAfter=null;});
@@ -28,6 +30,7 @@ export function setupWorkspace(editor, playback, ink, toast, togglePlay) {
   }
   function jump(index,part=active()) {
     if (!canReposition()) return;
+    editor.cancelReplace();
     insertAfter=null;
     editor.activePartId=part.id;
     editor.focusedBar=Math.max(0,Math.min(part.measures.length-1,index));
@@ -87,6 +90,7 @@ export function setupWorkspace(editor, playback, ink, toast, togglePlay) {
   };
   $('nextnote').onclick=()=>{
     if(!canReposition()) return;
+    editor.cancelReplace();
     insertAfter=editor.selection;
     editor.focusedBar=editor.focusBar;
     editor.armed.chord=false;
@@ -165,22 +169,16 @@ export function setupWorkspace(editor, playback, ink, toast, togglePlay) {
     const index=anchor && anchor.part===part && anchor.mi===mi && anchor.vi===vi
       ? anchor.ei+1 : (voices[vi]?.elements.length||0);
     const note=makeNote({pname:label[0].toLowerCase(),oct,dur,dots});
-    const dest=chord?mi:findBarWithRoom(editor.score,part,mi,vi,elementDuration(note));
+    const dest=chord||editor.replacing?mi:findBarWithRoom(editor.score,part,mi,vi,elementDuration(note));
     const key=keySigAt(editor.score,part,dest<0?part.measures.length-1:dest);
     const alter=label.length>1?1:0;
     note.accid=keySignatureAlteration(note.pname,key)===alter?null:alter?'s':'n';
-    if(chord) {
-      if(!selected || selected.element.kind==='rest') return toast('Select a note before adding chord tones');
+    if(chord && selected) {
+      if(selected.element.kind==='rest') return toast('Select a note before adding chord tones');
       editor.addToChord(editor.selection,note.pname,oct,note.accid);
       return;
     }
-    const placed=editor.placeElement(part,mi,vi,index,note);
-    if(!placed) return toast('Choose a shorter duration');
-    editor.armed.rest=false;
-    editor.focusedBar=placed.mi;
-    editor.selection=note.id;
-    editor.render();
-    reveal();
+    editor.enter(part,mi,vi,index,note);
   }
   function keys() {
     const host=$('ivories');
@@ -240,6 +238,7 @@ export function setupWorkspace(editor, playback, ink, toast, togglePlay) {
     $('sizeReset').textContent=size+'%';
     $('sizeDown').disabled=size<=80;
     $('sizeUp').disabled=size>=160;
+    syncEntry();
   }
   return {sync,jump,closeKeys};
 }
