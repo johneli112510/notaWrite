@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>notaWrite</title>
+<meta name="description" content="Write music notation on iPad. Tap the staff, hear it back, export MusicXML.">
+<meta name="theme-color" content="#1b1a19">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="notaWrite">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+
+<header class="bar bar--top">
+  <div class="bar__group">
+    <span class="wordmark"><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#096e68"/><path d="M10 22V11L23 7v12M10 14l13-4" fill="none" stroke="white" stroke-width="2"/><g fill="white"><ellipse cx="7.5" cy="22" rx="3.8" ry="2.9"/><ellipse cx="20.5" cy="19" rx="3.8" ry="2.9"/></g></svg>nota<b>Write</b></span>
+    <button class="btn" data-action="new" id="newscore">＋ New</button>
+    <button class="btn" id="library">Scores</button>
+        
+  </div>
+
+  <div class="bar__group bar__group--center">
+    <button id="play" class="btn btn--primary" aria-label="Play">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M4 2.5v11l9-5.5z"/></svg>
+      <span class="btn__label">Play</span>
+    </button>
+    <button class="btn" id="practice" aria-label="Practice" title="Practice a passage">
+      <svg class="ico" viewBox="0 0 20 20" fill="none"><path d="M3 10V8q0-4 4-4h9m-3-3 3 3-3 3M17 10v2q0 4-4 4H4m3 3-3-3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/></svg>
+      <span class="btn__label">Practice</span>
+    </button>
+    <label class="field field--tempo">
+      <span class="field__label">♩=</span>
+      <input id="tempo" type="number" min="30" max="240" value="96" aria-label="Tempo in beats per minute">
+    </label>
+  </div>
+
+  <div class="bar__group">
+    <button id="audio" class="btn" aria-label="Sound settings" title="Sound settings">
+      <svg class="ico" viewBox="0 0 20 20"><path d="M2 7h4l5-4v14l-5-4H2z"/><path d="M14 6q4 4 0 8M16 3q7 7 0 14" stroke="currentColor" stroke-width="1.6" fill="none"/></svg><span class="btn__label">Sound</span>
+    </button>
+    <button id="undo" class="btn btn--icon" title="Undo (⌘Z)" aria-label="Undo">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M3 7h6.5a3.5 3.5 0 110 7H7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 4.2L2.6 7l2.9 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="redo" class="btn btn--icon" title="Redo (⇧⌘Z)" aria-label="Redo">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M13 7H6.5a3.5 3.5 0 100 7H9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M10.5 4.2L13.4 7l-2.9 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="menu-toggle" class="btn btn--icon" title="Score settings" aria-label="Score settings" aria-expanded="false">
+      <svg viewBox="0 0 16 16" class="ico"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="workstrip">
+  <div class="docname"><input id="title" class="title-input" value="Untitled" aria-label="Score title" spellcheck="false"><span id="saved">Local draft</span></div>
+  <div class="modes"><button id="tapmode" class="btn">Tap</button>    <button id="pencil" class="btn" aria-label="Pencil" aria-pressed="false" disabled>
+      <svg class="ico" viewBox="0 0 20 20"><path d="M3 13L14 2l4 4L7 17l-5 1zM12 4l4 4M3 13l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span class="btn__label">Pencil</span>
+    </button>
+    <button id="pianobutton" class="btn" aria-expanded="false" aria-controls="pianobox"><svg class="ico" viewBox="0 0 20 16"><rect x="1" y="1" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M7 1v14m6-14v14" stroke="currentColor"/><path d="M5 1h4v9H5zm6 0h4v9h-4z"/></svg>Piano</button>
+</div>
+  <div class="scoretools"><button class="btn" id="location" title="Jump to a bar or change staff"></button><button class="btn" data-action="add-bar">＋ Bar</button><button class="btn" data-action="export-musicxml" id="export">Export XML</button></div>
+</div>
+<section id="practicebar" hidden>
+  <button id="reconfigure" aria-label="Edit practice settings">Practice</button>
+  <strong id="where"></strong><progress id="passprogress" max="1" value="0"></progress>
+  <span id="mixsummary"></span><button id="endpractice">■ Stop</button>
+</section>
+<dialog class="studio" id="rehearsal" aria-labelledby="practicetitle">
+ <form id="passage">
+  <small>REHEARSAL</small>
+  <h2 id="practicetitle">Practice a passage</h2>
+  <div class="rangetools"><button type="button" id="fourbars">Up to 4 bars from here</button><button type="button" id="allbars">Whole score</button></div>
+  <div class="counts">
+   <label>First bar<input id="firstbar" type="number" min="1" required></label>
+   <label>Last bar<input id="lastbar" type="number" min="1" required></label>
+   <label>Speed<select id="rate"><option value=".5">50%</option><option value=".75">75%</option><option value=".85">85%</option><option value="1" selected>100%</option><option value="1.2">120%</option><option value="1.5">150%</option></select></label>
+  </div>
+  <div class="rangetools"><label class="check"><input type="checkbox" id="cycle" checked> Repeat passage</label><span id="speedinfo"></span></div>
+  <div class="rangetools mixheader"><b>Staff mixer</b><button type="button" id="focuspart">Focus my staff</button><button type="button" id="allparts">Reset</button></div>
+  <div id="partlevels"></div>
+  <div class="practicefoot">
+   <output class="problem" role="alert"></output>
+   <div class="dialogbuttons"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn--primary" type="submit" id="startpractice">▶ Start practice</button></div>
+  </div>
+ </form>
+</dialog>
+<dialog class="studio" id="navigate">
+ <form id="jumpto"><small>SCORE NAVIGATION</small><h2>Go to a bar</h2>
+ <label>Staff<select id="jumpstaff"></select></label>
+ <label>Bar number<input type="number" id="jumpbar" required min="1"></label>
+ <div class="dialogbuttons"><button type="button" data-close class="btn">Cancel</button><button class="btn btn--primary">Go to bar</button></div></form>
+</dialog>
+<dialog class="studio" id="newdialog">
+ <form id="createform">
+  <small>NOTAWRITE</small><h2>New score</h2>
+  <label>Title<input id="newtitle" maxlength="150" placeholder="Untitled" autofocus></label>
+  <label>Instrumentation<select id="template"></select></label>
+  <div class="counts"><label>Measures<input id="bars" type="number" min="1" max="128" value="8" required></label>
+  <label>Time signature<select id="newmeter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>2/2</option><option>12/8</option></select></label></div>
+  <p>Your current score stays in Scores on this device.</p>
+  <output class="problem"></output>
+  <div class="dialogbuttons"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn--primary" type="submit">Create score</button></div>
+ </form>
+</dialog>
+<dialog class="studio" id="drafts">
+ <small>ON THIS DEVICE</small><h2>Scores</h2>
+ <div class="dialogbuttons"><button class="btn" data-action="import" data-close>Import MusicXML</button><button class="btn btn--primary" data-action="new" data-close>＋ New score</button></div>
+ <button class="btn pdfopen" data-action="pdf" data-close><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H4v20h16V8zM14 2v6h6M14 16v-5l-4 1v6"/><circle cx="8.5" cy="18" r="1.5"/></svg>Import PDF as editable music</button>
+ <button class="btn" id="example">Try Evening Light · SATB practice score</button>
+ <output class="problem"></output><label>Find a score<input type="search" id="findscore" placeholder="Search by title"></label><p id="nomatches" hidden>No matching scores</p><div id="scorelist"></div>
+ <div class="dialogbuttons"><button class="btn" data-close>Close</button></div>
+</dialog>
+<dialog class="studio" id="pdfdialog" aria-labelledby="pdftitle">
+  <small>OPTICAL MUSIC RECOGNITION</small>
+  <h2 id="pdftitle">Import a PDF score</h2>
+  <section id="pdfsetup">
+    <button class="pdffile" id="choosepdf"><b id="pdfname">Choose a PDF</b><span id="pdfsize">Printed sheet music · up to 12 MB</span></button>
+    <input hidden id="pdfinput" type="file" accept=".pdf,application/pdf">
+    <p>Choose clear, upright pages. Recognize sends this PDF to <b>omr.eligioardales.app</b>. You can check the result before opening a new score.</p>
+    <label for="pdfkey">notaWrite import key</label>
+    <div class="pdfaccess"><input type="password" id="pdfkey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your private key"><button class="btn" id="pdfcheck">Test connection</button></div>
+    <p class="pdfhint">The key clears when you close this window. Testing sends no PDF.</p>
+  </section>
+  <section id="pdfresult" hidden>
+    <label>Score title<input id="pdftitleinput" type="text" maxlength="150"></label>
+    <strong id="pdfsummary"></strong>
+    <div id="pdfpreview" aria-label="Opening measures"></div>
+    <p id="pdfwarn">Check these opening bars against the original. Recognition may miss notes, rhythms or lyrics. Your current score will remain in Scores.</p>
+    <button class="btn" id="pdfxml">Save recognized MusicXML</button>
+  </section>
+  <div id="pdfbusy" hidden><progress></progress></div>
+  <output id="pdfstate" role="status" aria-live="polite"></output>
+  <output class="problem" role="alert"></output>
+  <div class="dialogbuttons"><button class="btn" id="pdfcancel">Cancel</button><button class="btn btn--primary" id="recognizepdf">Recognize</button><button class="btn btn--primary" id="openpdfscore" hidden>Open editable copy</button></div>
+</dialog>
+<dialog class="studio" id="sounddialog">
+ <small>PLAYBACK</small><h2>Sound</h2>
+ <label>Audio output<select id="engine"><option value="live">Live instruments</option><option value="media">Compatibility · piano</option></select></label>
+ <label>Volume <output id="voltext"></output><input type="range" id="volume" min="0" max="100" value="80"></label>
+ <label class="check"><input type="checkbox" id="hear" checked> Hear notes as I write</label>
+ <p>If playback is silent, try the other output and test again.</p>
+ <output id="diagnostic" aria-live="polite"></output>
+ <div class="dialogbuttons"><button id="testaudio" class="btn btn--primary">Test sound</button><button class="btn" data-close>Done</button></div>
+</dialog>
+<aside id="panel" class="panel" hidden>
+  <div class="panel__grid">
+    <label class="field">
+      <span class="field__label">Composer</span>
+      <input id="composer" type="text" placeholder="optional" spellcheck="false">
+    </label>
+  </div>
+
+  <section class="staves">
+    <div class="staves__head">
+      <h2 class="staves__title">Staves</h2>
+      <div class="staves__add">
+        <select id="instrument" aria-label="Instrument to add"></select>
+        <button class="btn" data-action="add-staff">Add staff</button>
+      </div>
+    </div>
+    <ul id="stave-list" class="stave-list"></ul>
+    <p class="staves__hint">The highlighted staff is where new notes go. Tap any staff in the score to switch.</p>
+  </section>
+
+  <div class="panel__actions">
+    <button class="btn" data-action="add-bar">Add bar</button>
+    <button class="btn" data-action="remove-bar">Remove last bar</button>
+    <span class="panel__sep"></span>
+    <span class="panel__sep"></span>
+    <button class="btn" data-action="pdf">Import PDF</button>
+    <button class="btn" data-action="import">Import MusicXML</button>
+    <button class="btn" data-action="export-musicxml">Export MusicXML</button>
+    <button class="btn" data-action="export-mei">Export MEI</button>
+    <button class="btn" data-action="export-midi">Export MIDI</button>
+    <span class="panel__sep"></span>
+    <button class="btn" data-action="save-cloud">Save to cloud</button>
+    <button class="btn" data-action="open-cloud">Open…</button>
+    <span class="panel__sep"></span>
+  </div>
+
+  <p class="panel__build" id="build-info">build …</p>
+  <input id="file" type="file" accept=".xml,.musicxml,.mxl,text/xml,application/xml" hidden>
+</aside>
+
+<section hidden id="inkbar" aria-label="Handwriting tools">
+  <button class="btn" id="calibrate">Calibrate</button>
+  <select aria-label="Recognition timing" id="timing">
+    <option value="-2">Phrase · auto 2.2 s</option><option value="-1">Phrase · slur to finish</option><option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
+  </select>
+  <button class="btn" id="backstroke" disabled>Undo stroke</button>
+  <button class="btn" id="editink" disabled>Edit reading</button>
+  <button class="btn btn--primary" id="convert" disabled>Convert</button>
+  <button class="btn" id="clearink" disabled>Clear ink</button>
+  <button class="btn" id="penhelp" aria-label="Writing guide">?</button>
+  <output id="inkstatus">Draw a notehead and stem on the staff.</output>
+</section>
+<dialog class="studio" id="beamdialog">
+  <small>NOTATION</small><h2>Group notes</h2>
+  <p>Start with the selected note. Choose consecutive eighths or consecutive sixteenths in the same bar and voice.</p>
+  <div id="beamoptions"></div>
+  <div class="dialogbuttons"><button class="btn" data-close>Cancel</button><button id="unbeam" class="btn">Remove beam</button></div>
+</dialog>
+<dialog class="studio" id="inkreview" aria-labelledby="reviewtitle">
+ <form id="reviewform">
+  <small>PENCIL · 0.9.6</small><h2 id="reviewtitle">Check rhythm and pitch</h2>
+  <div id="rhythmRows" aria-live="polite"></div>
+  <div class="listenRow"><button id="hearInk" type="button" class="btn">▶ Listen</button><span id="hearHint">Preview your reading before applying it.</span></div>
+  <div id="readings"></div>
+  <div class="reviewfooter">
+   <output id="reviewerror" class="problem" role="alert"></output>
+   <div class="dialogbuttons"><button class="btn" type="button" data-close>Back to ink</button><button class="btn btn--primary" id="applyink">Apply to score</button></div>
+  </div>
+ </form>
+</dialog>
+<dialog class="studio" id="personal" aria-labelledby="personalTitle">
+  <small>MY PENCIL · 0.9.4</small>
+  <h2 id="personalTitle">Teach notaWrite your handwriting</h2>
+  <p>Use Apple Pencil or a mouse. Keep the notehead on the green line. Write the whole symbol as you normally would, including any stem or flag.</p>
+  <label>I'm drawing <select id="sampleDur"><option value="4">Quarter note</option><option value="2">Half note</option><option value="1">Whole note</option><option value="8">Eighth note</option></select></label>
+  <canvas id="practiceInk" width="1120" height="620" aria-label="Draw a note on the middle staff line"></canvas>
+  <output id="sampleMessage"></output>
+  <div class="dialogbuttons"><button class="btn" id="retryInk">Redraw</button><button class="btn btn--primary" id="learnInk">Save example</button><button class="btn" id="profileDone">Done</button></div>
+  <p id="profileCount"></p>
+  <p>The last five examples per duration stay on this device. Try two or three variations, then choose Auto in Pencil mode.</p>
+  <form method="dialog" class="dialogbuttons"><button type="button" class="btn" id="resetProfile">Reset examples</button></form>
+</dialog>
+<dialog id="writing">
+  <h2>Writing with Pencil</h2>
+  <button type="button" class="btn" id="inksample" disabled>Save ink sample</button>
+  <p id="sampleinfo">Save the current or last reading for troubleshooting. Includes strokes, staff positions and recognition results. No automatic upload.</p>
+  <p><b>Phrase · auto</b> Draw diagonal marks in either direction and separate stems. Mix in oval heads. Pause 2.2 seconds when ready. Choose Phrase · slur to finish if you like longer pauses. The choice is saved on this device.</p>
+  <p><b>Phrase</b> Choose Phrase for a wide bar. Make a short / at each pitch, add separate stems and join their free ends. Add sharps before the heads. Finish with a smooth arc above the entire group or tap Convert without a slur. Use Auto for ordinary oval notes.</p>
+  <p>Write on the staff with Apple Pencil or a mouse. Use a finger to scroll. Leave space between notes.</p>
+  <p><b>♩ Quarter</b> Fill a small oval with two loops. Add a separate vertical stem touching its edge.</p>
+  <p><b>𝅗𝅥 Half</b> Draw one open oval and add a stem. Leave off the stem for a whole note.</p>
+  <p><b>Chord</b> Stack heads directly above one another. Add a shared stem.</p>
+  <p><b>Beams</b> Choose Review first. Write filled heads and separate stems in one bar. Join the free tips with one straight line for eighths or two parallel lines for sixteenths.</p>
+  <p><b>Accidentals</b> Draw ♯ or ♮ with four strokes, or ♭ with a spine and bowl. Add the note immediately to its right.</p>
+  <p><b>Rests</b> Try a quarter zigzag, an eighth hook with a diagonal tail, or a short shaded block sitting on the middle line for a half rest or hanging from the line above it for a whole rest.</p>
+  <p><b>Edit reading</b> Change a pitch, accidental, rhythm or rest before applying it to the score.</p>
+  <p>In Review first, check the reading and undo stray strokes before Convert. Tap a note with Pencil or finger and press Delete. Switch to Tap to change duration manually.</p>
+  <form method="dialog"><button class="btn btn--primary">Got it</button></form>
+</dialog>
+<main id="sheet" class="sheet" tabindex="0" aria-label="Score"><div class="sheet__pages"></div>
+<div class="sheet-hint" id="sheet-hint" hidden>
+ <b>Write your first note</b>
+ Choose a duration below and tap the staff, or switch to Pencil.
+ <div class="quickimports"><button class="linkish" data-action="pdf">Import PDF</button><button class="linkish" data-action="import">Import MusicXML</button></div>
+</div>
+</main>
+<div id="pitch-chip" class="pitch-chip" hidden aria-live="polite"></div>
+
+<section id="pianobox" hidden aria-label="Piano keyboard">
+ <div class="keytools">
+  <div class="pair"><button id="listen" aria-pressed="true">Listen</button><button id="write" aria-pressed="false">Write</button></div>
+  <span id="keyhint">Try notes without changing your score</span>
+  <div class="pair"><button id="lower" aria-label="Lower octave">−</button><span id="octaves"></span><button id="higher" aria-label="Higher octave">＋</button></div>
+  <button id="closekeys" aria-label="Close piano">✕</button>
+ </div>
+ <div id="ivories"></div>
+</section>
+<section class="contextbar" aria-label="Score controls">
+ <select id="entrymode" aria-label="Note entry mode" title="Insert after selection, or replace one pitch and keep its duration"><option value="insert">Insert</option><option value="replace">Replace</option></select>
+ <div class="readout"><b id="selectioninfo"></b><span id="beatcount"></span><div class="gauge"><i id="beatline"></i></div></div>
+ <button id="nextnote" class="btn">Next note →</button>
+ <div class="contextactions"><button id="playhere" class="btn">▶ From bar</button>
+ <button id="sizeDown" class="btn" aria-label="Smaller notation">−</button><button class="btn" id="sizeReset" title="Reset notation size">100%</button><button class="btn" id="sizeUp" aria-label="Larger notation">＋</button></div>
+</section>
+<footer class="bar bar--palette" id="palette">
+  <nav class="tabs" role="tablist" aria-label="Tools">
+    <button class="tab is-on" data-tab="notes" role="tab" aria-selected="true">Notes</button>
+    <button class="tab" data-tab="artic" role="tab" aria-selected="false">Articulations</button>
+    <button class="tab" data-tab="orn" role="tab" aria-selected="false">Ornaments</button>
+    <button class="tab" data-tab="dyn" role="tab" aria-selected="false">Dynamics</button>
+    <button class="tab" data-tab="measures" role="tab" aria-selected="false">Measures</button>
+    <button class="tab" data-tab="lyrics" role="tab" aria-selected="false">Lyrics</button>
+    <button class="tab" data-tab="text" role="tab" aria-selected="false">Text</button>
+  </nav>
+
+  <div class="tabwrap">
+    <!-- Notes -->
+    <div class="tabpanel is-on" data-panel="notes" role="tabpanel">
+      <div class="pal" role="group" aria-label="Move the selected note">
+        <button class="pad" data-step="1" title="Up a step (↑)" aria-label="Up a step">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M12 19V6M6 12l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad" data-step="-1" title="Down a step (↓)" aria-label="Down a step">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M12 5v13M6 12l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad pad--text" data-step="7" title="Up an octave" aria-label="Up an octave">8va</button>
+        <button class="pad pad--text" data-step="-7" title="Down an octave" aria-label="Down an octave">8vb</button>
+      </div>
+
+      <div class="pal" role="group" aria-label="Voice" id="voice-pads">
+        <button class="pad pad--text" data-voice-cycle title="Voice — tap to change (1 to 4)">V1</button>
+      </div>
+      <div class="pal" role="group" aria-label="Accidentals">
+        <button class="pad pad--glyph" data-accid="n" title="Natural (N)">♮</button>
+        <button class="pad pad--glyph" data-accid="s" title="Sharp (S)">♯</button>
+        <button class="pad pad--glyph" data-accid="f" title="Flat (Shift+F)">♭</button>
+        <button class="pad pad--glyph pad--small" data-accid="ss" title="Double sharp">𝄪</button>
+        <button class="pad pad--glyph pad--small" data-accid="ff" title="Double flat">♭♭</button>
+      </div>
+
+      <div class="pal pal--durations" role="group" aria-label="Note value"></div>
+
+      <!-- What the next tap will put down, beside the note values it goes with. -->
+      <div class="pal" role="group" aria-label="What to place">
+        <button class="pad" id="beamtool" title="Group or ungroup eighth or sixteenth notes"><svg viewBox="0 0 30 30" class="pad__svg"><path fill="currentColor" d="M8 22V6L25 3V19H23V9L10 11V22Z"/><ellipse fill="currentColor" cx="6" cy="22" rx="4.5" ry="3.5"/><ellipse fill="currentColor" cx="21" cy="19" rx="4.5" ry="3.5"/></svg><span class="caption">Beam</span></button>
+        <button class="pad" data-chord title="Chord — stack notes on the selected one (Shift+C)" aria-pressed="false">
+          <svg viewBox="0 0 24 24" class="pad__svg">
+            <ellipse cx="9" cy="17" rx="4" ry="2.9" transform="rotate(-20 9 17)" fill="currentColor"/>
+            <ellipse cx="9" cy="11" rx="4" ry="2.9" transform="rotate(-20 9 11)" fill="currentColor"/>
+            <path d="M13 16.4V4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="pad" data-rest title="Rest (R)">
+          <svg viewBox="0 0 24 24" class="pad__svg"><path d="M8 5l4 5-3 2.4 4 2.6-1 4 .6-4.6-4.4-2.2 3-2.2z" fill="currentColor"/></svg>
+        </button>
+        <button class="pad" data-dot title="Dotted (.)"><span class="pad__dot">.</span></button>
+      </div>
+
+      <div class="pal" role="group" aria-label="Modifiers">
+        <button class="pad" data-tie title="Tie (T)">
+          <svg viewBox="0 0 24 14" class="pad__svg"><path d="M3 4c4 6 14 6 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button class="pad" data-slur title="Slur to next note">
+          <svg viewBox="0 0 24 16" class="pad__svg"><path d="M2 12c5-9 15-9 20 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="2" cy="12" r="1.8" fill="currentColor"/><circle cx="22" cy="12" r="1.8" fill="currentColor"/></svg>
+        </button>
+        <button class="pad pad--glyph pad--small" data-tuplet="3" title="Triplet — select the first of three notes">3</button>
+        <button class="pad pad--glyph pad--small" data-grace title="Grace note">♪<sub>g</sub></button>
+      </div>
+      <p class="pal-hint" id="hint">Tap a staff line to place a note</p>
+    </div>
+
+    <!-- Articulations -->
+    <div class="tabpanel" data-panel="artic" role="tabpanel" hidden>
+      <div class="pal" role="group" aria-label="Articulations">
+        <button class="pad pad--glyph" data-artic="stacc" title="Staccato">·</button>
+        <button class="pad pad--glyph" data-artic="acc" title="Accent">&gt;</button>
+        <button class="pad pad--glyph" data-artic="ten" title="Tenuto">–</button>
+        <button class="pad pad--glyph" data-artic="marc" title="Marcato">^</button>
+        <button class="pad pad--glyph" data-artic="stacciss" title="Staccatissimo">▾</button>
+        <button class="pad" data-fermata title="Fermata">
+          <svg viewBox="0 0 24 18" class="pad__svg"><path d="M3 15a9 9 0 0118 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2.1" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint">Select a note first. Press again to remove.</p>
+    </div>
+
+    <!-- Ornaments -->
+    <div class="tabpanel" data-panel="orn" role="tabpanel" hidden>
+      <div class="pal" role="group" aria-label="Ornaments">
+        <button class="pad pad--glyph pad--small" data-orn="trill" title="Trill">tr</button>
+        <button class="pad" data-orn="mordent" title="Mordent">
+          <svg viewBox="0 0 26 16" class="pad__svg"><path d="M2 10l4-5 4 5 4-5 4 5 4-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 3v10" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
+        <button class="pad" data-orn="mordent-upper" title="Upper mordent">
+          <svg viewBox="0 0 26 16" class="pad__svg"><path d="M2 10l4-5 4 5 4-5 4 5 4-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad" data-orn="turn" title="Turn">
+          <svg viewBox="0 0 26 16" class="pad__svg"><path d="M3 10c0-4 5-4 6 0s5 4 6 0 5-4 6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint">Select a note first. Press again to remove.</p>
+    </div>
+
+    <!-- Dynamics -->
+    <div class="tabpanel" data-panel="dyn" role="tabpanel" hidden>
+      <div class="pal pal--dyn" role="group" aria-label="Dynamic marks"></div>
+      <div class="pal" role="group" aria-label="Hairpins">
+        <button class="pad" data-hairpin="cres" title="Crescendo from this note">
+          <svg viewBox="0 0 30 14" class="pad__svg"><path d="M28 2L2 7l26 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pad" data-hairpin="dim" title="Diminuendo from this note">
+          <svg viewBox="0 0 30 14" class="pad__svg"><path d="M2 2l26 5-26 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <p class="pal-hint">A hairpin runs to the next dynamic, or the bar end.</p>
+    </div>
+
+    <!-- Measures -->
+    <div class="tabpanel" data-panel="measures" role="tabpanel" hidden>
+      <div class="pal pal--wide">
+        <button class="pad pad--glyph pad--small" data-action="bar-prev" title="Previous bar">‹</button>
+        <span class="pal__label">Bar <b id="bar-number">1</b></span>
+        <button class="pad pad--glyph pad--small" data-action="bar-next" title="Next bar">›</button>
+      </div>
+      <div class="pal pal--wide">
+        <label class="inline"><span>Time</span><select id="bar-meter" aria-label="Time signature"></select></label>
+        <label class="inline"><span>Key</span><select id="bar-key" aria-label="Key signature"></select></label>
+        <label class="inline"><span>Clef</span><select id="bar-clef" aria-label="Clef"></select></label>
+        <label class="inline"><span>♩=</span><input id="bar-tempo" type="number" min="20" max="300" placeholder="—" aria-label="Beats per minute"></label>
+        <label class="inline"><span>Barline</span><select id="bar-barline" aria-label="Barline"></select></label>
+      </div>
+      <div class="pal pal--wide">
+        <button class="btn" data-action="insert-bar-here">Insert bar</button>
+        <button class="btn" data-action="remove-bar-here">Remove bar</button>
+      </div>
+    </div>
+
+    <!-- Text -->
+    <div class="tabpanel" data-panel="lyrics" role="tabpanel" hidden>
+      <div class="pal pal--wide">
+        <label class="inline"><span>Verse</span>
+          <select id="lyric-verse" aria-label="Verse">
+            <option value="1" selected>1</option><option value="2">2</option>
+            <option value="3">3</option><option value="4">4</option>
+          </select>
+        </label>
+        <label class="inline inline--grow"><span>Syllable</span>
+          <input id="lyric-input" type="text" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" placeholder="Glo" aria-label="Syllable for the selected note">
+        </label>
+        <button class="btn btn--quiet" id="lyric-prev" title="Previous note">‹</button>
+        <button class="btn btn--quiet" id="lyric-next" title="Next note">›</button>
+        <button class="btn btn--quiet" id="lyric-clear">Clear</button>
+      </div>
+      <p class="pal-hint"><b>Space</b> ends a word · <b>-</b> hyphenates · <b>_</b> holds a line</p>
+    </div>
+
+    <div class="tabpanel" data-panel="text" role="tabpanel" hidden>
+      <div class="pal pal--wide">
+        <label class="inline"><span>Rehearsal</span><input id="bar-reh" type="text" maxlength="6" placeholder="A" aria-label="Rehearsal mark"></label>
+        <label class="inline inline--grow"><span>Above bar</span><input id="bar-dir" type="text" placeholder="rit." aria-label="Text above the bar"></label>
+        <label class="inline inline--grow"><span>Tempo text</span><input id="bar-tempo-text" type="text" placeholder="Allegro" aria-label="Tempo text"></label>
+      </div>
+      <p class="pal-hint">These apply to the bar shown in the Measures tab.</p>
+    </div>
+  </div>
+
+  <div class="pal pal--fixed" role="group" aria-label="Delete">
+    <button class="pad" data-delete title="Delete (⌫)" disabled><span>Delete</span>
+      <svg viewBox="0 0 24 24" class="pad__svg"><path d="M9 4h6m-9 3h12M8.5 7l.8 12h5.4l.8-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
