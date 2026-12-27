@@ -1,3 +1,4 @@
+import {checkBars} from './check.js';
 import {readPhrase,readSketch} from './phrase.js';
 // The pencil layer: a canvas over the score that captures strokes, hands
 // groups to the recogniser, and clears once the note has landed.
@@ -321,9 +322,17 @@ export class InkCanvas {
       this.onResult({message:describe(items[0].result) + ' · Tap Convert to confirm'});
       return;
     }
+    const over=checkBars(this.editor.score,items).find(row=>row.over);
+    if(over){
+      this.onResult({message:'Bar '+(over.mi+1)+' · '+over.summary+' · Edit reading to adjust'});
+      if(explicit && !reviewed)document.getElementById('editink').click();
+      return;
+    }
     // Keep connected notes together. A group that cannot fit stays in ink
     // so the writer can correct it without silently splitting it over bars.
-    if(items[0].result.sketch || items.some(item=>item.result.beam)) {
+    if(items[0].result.sketch || items.some(item=>item.result.beam) ||
+       (reviewed && items.every(({result:r})=>r.part===items[0].result.part &&
+          r.mi===items[0].result.mi && r.vi===items[0].result.vi && r.index===items[0].result.index))) {
       const first=items[0].result;
       const same=items.every(({result:r},i)=>r.part===first.part && r.mi===first.mi &&
         r.vi===first.vi && r.index===first.index && r.dur);

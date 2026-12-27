@@ -207,7 +207,9 @@
 </dialog>
 <dialog class="studio" id="inkreview" aria-labelledby="reviewtitle">
  <form id="reviewform">
-  <small>PENCIL</small><h2 id="reviewtitle">Edit reading</h2>
+  <small>PENCIL · 0.9.6</small><h2 id="reviewtitle">Check rhythm and pitch</h2>
+  <div id="rhythmRows" aria-live="polite"></div>
+  <div class="listenRow"><button id="hearInk" type="button" class="btn">▶ Listen</button><span id="hearHint">Preview your reading before applying it.</span></div>
   <div id="readings"></div>
   <div class="reviewfooter">
    <output id="reviewerror" class="problem" role="alert"></output>

@@ -915,3 +915,16 @@ body.is-writing #entrymode,body:not(.shortValues) .pal--durations :is([data-dur=
 .sheet g.note,.sheet g.note * {touch-action:none}
 @media(max-width:920px){.gauge{display:none}.contextbar{overflow-x:auto}.contextbar>*{flex-shrink:0}}
 @media(max-width:660px){#entrymode{width:83px;font-size:12px}.contextbar #playhere{display:none}#selectioninfo{max-width:21vw}.contextbar #nextnote{font-size:11px}}
+.rhythmCheck {display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#e6f5f1;color:#075c53;border-radius:12px;padding:13px;margin:8px 0;font-size:14px}
+.rhythmCheck span {margin-left:auto;font-variant-numeric:tabular-nums}
+.rhythmCheck.over {background:#fff1e3;color:#914313}
+.rhythmMeter {width:100%;height:5px;background:#fff;border-radius:6px;overflow:hidden}
+.rhythmMeter i {display:block;height:100%;background:#09887c}
+.over .rhythmMeter i {background:#d97123}
+.rhythmFix {font-size:13px;color:#883c0a;min-height:38px}
+.listenRow {display:flex;align-items:center;gap:12px;margin:12px 0;color:#456076;font-size:13px}
+#hearInk {color:#076b60;min-width:100px}
+#readings .pitchline {flex-wrap:wrap}
+#readings .pitchline label {min-width:80px}
+.pitchSteps {display:flex;align-self:end;gap:4px;margin-bottom:4px}
+.pitchSteps button {width:38px;padding:0;height:42px;font-size:20px}

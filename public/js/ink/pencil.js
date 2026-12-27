@@ -45,7 +45,7 @@ export function setupPencil(editor, toast) {
       const geo=staffGeometry(el),m=el.getScreenCTM();
       if(geo&&m)staff.push({left:b.left,right:b.right,bottomLine:geo.bottomY*m.d+m.f,gap:geo.gap*m.d});
     }
-    lastSample={version:'0.9.3',mode:timing.value,strokes,staff,
+    lastSample={version:'0.9.6',mode:timing.value,strokes,staff,
       readings:items.map(({result:r})=>({reading:describe(r),clef:r?.part?clefAt(r.part,r.mi):null,slur:!!r?.phraseSlur}))};
   };
   get('penhelp').onclick=()=>{

@@ -1,3 +1,4 @@
+import {checkBars,previewNotes} from './check.js';
 import {describe} from './inkcanvas.js';
 import {fromDiatonicIndex,diatonicIndex} from '../model/score.js';
 
@@ -21,6 +22,20 @@ function pitchRow(host,note) {
   });
   const pitch=select(row,'Pitch',positions,diatonicIndex(note.pname,note.oct));
   const sign=select(row,'Accidental',[['','Key signature'],['s','♯ Sharp'],['f','♭ Flat'],['n','♮ Natural'],['ss','Double sharp'],['ff','Double flat']],note.accid||'');
+  const controls=document.createElement('div');
+  controls.className='pitchSteps';
+  for(const step of [-1,1]){
+    const button=document.createElement('button');
+    button.type='button';button.textContent=step<0?'↓':'↑';
+    button.className='btn';
+    button.setAttribute('aria-label',step<0?'Lower pitch one staff step':'Raise pitch one staff step');
+    button.onclick=()=>{
+      pitch.value=String(Math.max(14,Math.min(49,+pitch.value+step)));
+      pitch.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    controls.append(button);
+  }
+  row.append(controls);
   return ()=>({...fromDiatonicIndex(+pitch.value),accid:sign.value||null});
 }
 function buildRow(ink,item,i) {
@@ -60,6 +75,7 @@ function buildRow(ink,item,i) {
   }
   card.onchange=refresh;
   refresh();
+  get.setValue=v=>{dur.value=String(v.dur);dot.checked=!!v.dots;refresh();};
   return get;
 }
 
@@ -71,11 +87,69 @@ export function setupReview(ink) {
     error.textContent='';
     $('readings').replaceChildren();
     const entries=ink.readings().map((item,i)=>buildRow(ink,item,i));
-    $('applyink').disabled=!entries.length || entries.some(f=>!f);
-    if($('applyink').disabled)error.textContent='Place each symbol on a staff and try again.';
+    const invalid=!entries.length||entries.some(f=>!f);
+    const player=window.notaWrite.playback,listen=$('hearInk');
+    let listening=false,timer=null;
+    const stop=()=>{
+      clearTimeout(timer);
+      if(listening&&!player.playing)player.stop(true);
+      listening=false;listen.textContent='▶ Listen';
+    };
+    const read=()=>entries.map(f=>f());
+    function refresh(){
+      stop();
+      const host=$('rhythmRows');
+      host.replaceChildren();
+      $('applyink').disabled=invalid;
+      listen.disabled=invalid;
+      error.textContent=invalid?'Place each symbol on a staff and try again.':'';
+      if(invalid)return;
+      const items=read();
+      const rows=checkBars(ink.editor.score,items);
+      for(const r of rows){
+        const block=document.createElement('div');
+        block.className='rhythmCheck'+(r.over?' over':'');
+        const label=document.createElement('strong'),summary=document.createElement('span');
+        label.textContent=r.label;summary.textContent=r.summary;
+        const meter=document.createElement('div');
+        meter.className='rhythmMeter';
+        const fill=document.createElement('i');
+        fill.style.width=Math.min(100,r.ratio*100)+'%';
+        meter.append(fill);block.append(label,summary,meter);
+        for(const fix of r.suggestions){
+          const button=document.createElement('button');
+          button.className='btn rhythmFix';button.type='button';button.textContent=fix.label;
+          button.onclick=()=>{fix.indices.forEach(i=>entries[i].setValue(fix.value));refresh();};
+          block.append(button);
+        }
+        host.append(block);
+        if(r.over){
+          $('applyink').disabled=true;
+          error.textContent=r.room.num?'Choose a suggested duration or adjust the reading below.':'This voice is full. Go back to ink and use an open bar.';
+        }
+      }
+      listen.disabled=items.every(i=>i.result.kind==='rest');
+      $('hearHint').textContent=listen.disabled?'Only rests in this reading.':'Preview in reading order at score tempo.';
+    }
+    listen.onclick=async()=>{
+      if(listening){stop();return;}
+      if(player.playing){$('hearHint').textContent='Stop score playback first.';return;}
+      if(!player.volume){$('hearHint').textContent='Raise the volume in Sound.';return;}
+      const {notes,seconds}=previewNotes(ink.editor.score,read());
+      listening=true;listen.textContent='■ Stop';
+      try{
+        await player.preview(notes);
+        if(listening)timer=setTimeout(stop,seconds*1000+400);
+      }catch{stop();$('hearHint').textContent='Check Sound → Test sound.';}
+    };
+    dialog.onclose=stop;
+    $('readings').onchange=refresh;
+    refresh();
     $('reviewform').onsubmit=e=>{
       e.preventDefault();
-      const items=entries.map(read=>read());
+      if($('applyink').disabled)return;
+      stop();
+      const items=read();
       for(const {result:r} of items) {
         if(r.notes && new Set(r.notes.map(n=>n.pname+n.oct)).size!==r.notes.length) {
           error.textContent='Choose distinct pitches for each chord tone.';return;

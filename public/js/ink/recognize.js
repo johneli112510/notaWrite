@@ -11,9 +11,9 @@ import { classify, isLoaded } from './classify.js';
 import { boundsOf, pathLength } from './features.js';
 import { staffGeometry, toStaffSpace } from '../render/engraver.js';
 import {
-  clefAt, findMeasure, fromDiatonicIndex, measureFill, elementDuration, meterAt,
+  clefAt, findMeasure, fromDiatonicIndex, measureFill,
 } from '../model/score.js';
-import { Rational, durationToRational } from '../model/rational.js';
+
 
 const CLEF_BOTTOM = { treble: 30, treble8vb: 30, bass: 18, alto: 24, tenor: 22, percussion: 24 };
 const MIN_INDEX = 14;
@@ -248,34 +248,7 @@ function durationFrom(read) {
   return Math.min(64, 4 * Math.pow(2, read.flags));
 }
 
-/// If the reading overflows the bar but a neighbouring note value fits it
-/// exactly, the neighbour was almost certainly what was meant. This repairs
-/// a missed flag or a stray one without any extra training data.
-function fitToBar(score, part, mi, vi, dur, dots) {
-  const { count, unit } = meterAt(score, part, mi);
-  const capacity = new Rational(count, unit);
-  const voice = part.measures[mi].voices[vi] || {id:"",elements:[]};
-  const used = voice.elements.reduce((acc, el) => acc.add(elementDuration(el)), Rational.zero());
-  const room = capacity.sub(used);
-  if (room.num <= 0) return { dur, dots, corrected: false };
 
-  const proposed = durationToRational(dur, dots);
-  if (proposed.lte(room)) return { dur, dots, corrected: false };
-
-  for (const candidate of [dur * 2, dur * 4, dur / 2]) {
-    if (candidate < 1 || candidate > 64) continue;
-    if (!Number.isInteger(candidate)) continue;
-    const value = durationToRational(candidate, 0);
-    if (value.eq(room)) return { dur: candidate, dots: 0, corrected: true };
-  }
-  for (const candidate of [dur * 2, dur * 4]) {
-    if (candidate > 64) continue;
-    if (durationToRational(candidate, dots).lte(room)) {
-      return { dur: candidate, dots, corrected: true };
-    }
-  }
-  return { dur, dots, corrected: false };
-}
 
 // --- the entry point -------------------------------------------------------
 
@@ -461,7 +434,7 @@ export class Recognizer {
       if (notes.length >= 2) {
         const rawDur = durationFrom(read);
         const dots = read.labels.includes('dot') ? 1 : 0;
-        const fitted = fitToBar(editor.score, part, mi, vi, rawDur, dots);
+        const fitted = {dur:rawDur,dots,corrected:false};
         const centre = read.heads.reduce(
           (sum, h) => sum + (h.bounds.minX + h.bounds.maxX) / 2, 0,
         ) / read.heads.length;
@@ -487,7 +460,7 @@ export class Recognizer {
 
       const rawDur = durationFrom(read);
       const dots = read.labels.filter((l) => l === 'dot').length > 0 ? 1 : 0;
-      const fitted = fitToBar(editor.score, part, mi, vi, rawDur, dots);
+      const fitted = {dur:rawDur,dots,corrected:false};
 
       return {
         kind: 'note',
@@ -507,7 +480,7 @@ export class Recognizer {
     const restLabel = read.labels.find((l) => l in RESTS);
     if (restLabel) {
       const dur = RESTS[restLabel];
-      const fitted = fitToBar(editor.score, part, mi, vi, dur, 0);
+      const fitted = {dur,dots:0,corrected:false};
       return {
         kind: 'rest',
         part, mi, vi,
@@ -545,4 +518,4 @@ export class Recognizer {
   }
 }
 
-export { fitToBar, durationFrom };
+export { durationFrom };
