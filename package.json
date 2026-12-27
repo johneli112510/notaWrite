@@ -1,6 +1,6 @@
 {
   "name": "notawrite",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "Music notation on an iPad. A PWA on Cloudflare Workers.",
   "private": true,
   "type": "module",

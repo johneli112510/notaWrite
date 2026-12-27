@@ -332,7 +332,7 @@ export class Recognizer {
     const centreX = (b.minX + b.maxX) / 2;
     const centreY = (b.minY + b.maxY) / 2;
 
-    const staffEl = staffUnder(container, centreX, centreY);
+    const staffEl = this.fixedStaff || staffUnder(container, centreX, centreY);
     if (!staffEl) return { kind: 'miss', reason: 'no staff there' };
 
     const staffId = (staffEl.dataset.id || '').replace(/-s\d+$/, '');

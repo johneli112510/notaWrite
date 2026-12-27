@@ -190,7 +190,7 @@
 <section hidden id="inkbar" aria-label="Handwriting tools">
   <button class="btn" id="calibrate">Calibrate</button>
   <select aria-label="Recognition timing" id="timing">
-    <option value="-2">Phrase · auto 2.2 s</option><option value="-1">Phrase · slur to finish</option><option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
+    <option value="-3">Continuous · review</option><option value="-4">Continuous · auto 3 s</option><option value="-2">Phrase · auto 2.2 s</option><option value="-1">Phrase · slur to finish</option><option value="850">Auto · 0.85 s</option><option value="1500">Slow · 1.5 s</option><option value="0">Review first</option>
   </select>
   <button class="btn" id="backstroke" disabled>Undo stroke</button>
   <button class="btn" id="editink" disabled>Edit reading</button>
@@ -207,7 +207,7 @@
 </dialog>
 <dialog class="studio" id="inkreview" aria-labelledby="reviewtitle">
  <form id="reviewform">
-  <small>PENCIL · 0.9.6</small><h2 id="reviewtitle">Check rhythm and pitch</h2>
+  <small>PENCIL · 0.9.7</small><h2 id="reviewtitle">Check rhythm and pitch</h2>
   <div id="rhythmRows" aria-live="polite"></div>
   <div class="listenRow"><button id="hearInk" type="button" class="btn">▶ Listen</button><span id="hearHint">Preview your reading before applying it.</span></div>
   <div id="readings"></div>
@@ -231,6 +231,7 @@
 </dialog>
 <dialog id="writing">
   <h2>Writing with Pencil</h2>
+  <p><b>Continuous</b> Write across the printed bars of one staff. Keep each beam and slur inside its own bar. Review waits for Edit reading or Convert. Auto converts a readable group after three seconds. An overfull bar pauses the entire group.</p>
   <button type="button" class="btn" id="inksample" disabled>Save ink sample</button>
   <p id="sampleinfo">Save the current or last reading for troubleshooting. Includes strokes, staff positions and recognition results. No automatic upload.</p>
   <p><b>Phrase · auto</b> Draw diagonal marks in either direction and separate stems. Mix in oval heads. Pause 2.2 seconds when ready. Choose Phrase · slur to finish if you like longer pauses. The choice is saved on this device.</p>

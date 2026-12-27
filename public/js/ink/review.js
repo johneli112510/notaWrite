@@ -86,7 +86,10 @@ export function setupReview(ink) {
     const dialog=$('inkreview'),error=$('reviewerror');
     error.textContent='';
     $('readings').replaceChildren();
-    const entries=ink.readings().map((item,i)=>buildRow(ink,item,i));
+    const source=ink.readings();
+    const failure=ink.continuous&&source.find(i=>!i.result?.dur);
+    if(failure){ink.onResult({message:failure.result.reason});return;}
+    const entries=source.map((item,i)=>buildRow(ink,item,i));
     const invalid=!entries.length||entries.some(f=>!f);
     const player=window.notaWrite.playback,listen=$('hearInk');
     let listening=false,timer=null;
@@ -122,6 +125,21 @@ export function setupReview(ink) {
           button.onclick=()=>{fix.indices.forEach(i=>entries[i].setValue(fix.value));refresh();};
           block.append(button);
         }
+        if(ink.continuous){
+          const redraw=document.createElement('button');
+          redraw.type='button';redraw.className='btn rhythmFix';
+          redraw.textContent='Redraw bar '+(r.mi+1);
+          redraw.onclick=()=>{
+            if(!confirm('Remove the handwriting in bar '+(r.mi+1)+'? Other ink stays. Unapplied review edits will reset.'))return;
+            stop();
+            const removed=new Set(source[r.indices[0]].barLines);
+            ink.strokes=ink.strokes.filter(line=>!removed.has(line));
+            clearTimeout(ink.timer);
+            ink.redraw();ink.changed();dialog.close();
+            ink.onResult({message:'Redraw bar '+(r.mi+1)+' · other ink kept'});
+          };
+          block.append(redraw);
+        }
         host.append(block);
         if(r.over){
           $('applyink').disabled=true;
@@ -129,7 +147,7 @@ export function setupReview(ink) {
         }
       }
       listen.disabled=items.every(i=>i.result.kind==='rest');
-      $('hearHint').textContent=listen.disabled?'Only rests in this reading.':'Preview in reading order at score tempo.';
+      $('hearHint').textContent=listen.disabled?'Only rests in this reading.':(ink.continuous?'New ink only · pauses follow barlines.':'Preview in reading order at score tempo.');
     }
     listen.onclick=async()=>{
       if(listening){stop();return;}

@@ -14,22 +14,26 @@ export function setupPencil(editor, toast) {
   ink.changed = () => {
     const empty = !ink.strokes.length;
     for (const id of ['clearink','backstroke','convert','editink']) get(id).disabled = empty;
-    if (empty) status.textContent = ink.sketch ? (ink.autoPhrase?'Draw notes and beams. Pause 2.2 s to convert.':'Write noteheads and stems. Slur to finish or tap Convert.') : 'Draw a notehead and stem on the staff.';
+    if(empty && ink.continuous)status.textContent='Write across bars on one staff · '+(ink.autoContinuous?'pause 3 s to apply':'tap Edit reading to check');
+    else if (empty) status.textContent = ink.sketch ? (ink.autoPhrase?'Draw notes and beams. Pause 2.2 s to convert.':'Write noteheads and stems. Slur to finish or tap Convert.') : 'Draw a notehead and stem on the staff.';
   };
   try { timing.value=localStorage.getItem('notawrite.inkTiming')||'850'; } catch {}
   if(!timing.value)timing.value='850';
   let previous='850';
   timing.onchange = () => {
-    const sketch=Number(timing.value)<0;
-    if(sketch!==!!ink.sketch && (ink.current || ink.strokes.length)){
+    const continuous=Number(timing.value)<=-3;
+    const sketch=!continuous && Number(timing.value)<0;
+    if((sketch!==!!ink.sketch || continuous!==!!ink.continuous) && (ink.current || ink.strokes.length)){
       timing.value=previous;
       return toast('Finish your ink before changing the layout');
     }
     previous=timing.value;
     ink.autoPhrase=previous==='-2';
+    ink.continuous=continuous;
+    ink.autoContinuous=previous==='-4';
     try{localStorage.setItem('notawrite.inkTiming',previous);}catch{}
     ink.sketch=sketch;
-    ink.pause=sketch?0:Number(timing.value);
+    ink.pause=sketch||continuous?0:Number(timing.value);
     if(ink.enabled && editor.wideBars!==sketch){editor.wideBars=sketch;editor.render();ink.resize();}
     ink.schedule();
   };
@@ -45,7 +49,7 @@ export function setupPencil(editor, toast) {
       const geo=staffGeometry(el),m=el.getScreenCTM();
       if(geo&&m)staff.push({left:b.left,right:b.right,bottomLine:geo.bottomY*m.d+m.f,gap:geo.gap*m.d});
     }
-    lastSample={version:'0.9.6',mode:timing.value,strokes,staff,
+    lastSample={version:'0.9.7',mode:timing.value,strokes,staff,
       readings:items.map(({result:r})=>({reading:describe(r),clef:r?.part?clefAt(r.part,r.mi):null,slur:!!r?.phraseSlur}))};
   };
   get('penhelp').onclick=()=>{

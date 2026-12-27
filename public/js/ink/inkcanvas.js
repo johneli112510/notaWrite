@@ -1,3 +1,4 @@
+import {readContinuous,commitContinuous,progress} from './continuous.js';
 import {checkBars} from './check.js';
 import {readPhrase,readSketch} from './phrase.js';
 // The pencil layer: a canvas over the score that captures strokes, hands
@@ -153,7 +154,7 @@ export class InkCanvas {
     if (event.type !== 'pointercancel') this.addPoint(event, true);
     const points=this.current.points, start=points[0];
     if(event.type!=='pointercancel' && !this.strokes.length &&
-       points.every(p=>Math.hypot(p.x-start.x,p.y-start.y)<(this.sketch?2:4))) {
+       points.every(p=>Math.hypot(p.x-start.x,p.y-start.y)<(this.sketch||this.continuous?2:4))) {
       this.current=null;
       this.redraw();
       this.passThrough(event);
@@ -286,6 +287,12 @@ export class InkCanvas {
     clearTimeout(this.timer);
     this.changed();
     if (!this.strokes.length) return;
+    if(this.continuous){
+      const state=progress(this.editor.score,this.readings());
+      this.onResult({message:state.text});
+      if(state.ready&&this.autoContinuous)this.timer=setTimeout(()=>this.finish(),3000);
+      return;
+    }
     if(this.sketch) {
       const items=this.readings();
       if(items[0]?.result.phraseSlur)this.timer=setTimeout(()=>this.finish(),450);
@@ -300,6 +307,7 @@ export class InkCanvas {
   }
 
   readings() {
+    if(this.continuous)return readContinuous(this.recognizer,this.strokes);
     return (this.sketch?readSketch:readPhrase)(this.recognizer,this.strokes);
   }
 
@@ -328,6 +336,7 @@ export class InkCanvas {
       if(explicit && !reviewed)document.getElementById('editink').click();
       return;
     }
+    if(this.continuous)return commitContinuous(this,items);
     // Keep connected notes together. A group that cannot fit stays in ink
     // so the writer can correct it without silently splitting it over bars.
     if(items[0].result.sketch || items.some(item=>item.result.beam) ||

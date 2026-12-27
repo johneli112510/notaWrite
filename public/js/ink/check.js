@@ -43,9 +43,14 @@ export function checkBars(score,items){
 
 export function previewNotes(score,items){
   const notes=[];
-  let at=0;
+  let at=0,barStart=0,previous=null;
   for(const {result:r} of items){
     const {part,mi}=r;
+    if(r.continuous && previous!==null && mi!==previous){
+      for(let i=previous;i<mi;i++)barStart+=barCapacity(score,part,i).toFloat()*240/tempoAt(score,part,i);
+      at=Math.max(at,barStart);
+    }
+    previous=mi;
     const span=elementDuration(r).toFloat()*240/tempoAt(score,part,mi);
     if(r.kind!=='rest')for(const n of r.notes||[r]){
       const midi=midiOf(n,keySigAt(score,part,mi))+soundingShift(part,mi);
