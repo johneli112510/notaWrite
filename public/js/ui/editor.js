@@ -448,6 +448,7 @@ export class Editor {
 
   select(id) {
     this.fresh=null;
+    if(id)this.armed.accid=null;
     this.selectedHead = null;
     const head=id && this.container.querySelector('g.chord g.note[data-id="'+cssEscape(id)+'"]');
     if(head) {
@@ -603,17 +604,41 @@ export class Editor {
     this.onStateChange(this);
   }
 
-  setAccidental(accid) {
-    this.armed.accid = accid;
-    if(this.replacing || (this.fresh && this.selection===this.fresh && !this.armed.chord)){
-      this.onStateChange(this);return;
+  // A fresh entry leaves the cursor ready for the next note. An explicit
+  // tap edits that note, including an individual pitch inside a chord.
+  accidentalTarget() {
+    if(this.replacing || !this.selection || this.selection===this.fresh)return null;
+    const element=findElement(this.score,this.selection)?.element;
+    if(element?.kind==='note')return {element,note:element};
+    if(element?.kind==='chord' && element.id===this.headParent){
+      const note=element.notes.find(n=>n.id===this.selectedHead);
+      if(note)return {element,note};
     }
-    this.withSelected(({ element }) => {
-      if (element.kind !== 'note') return;
-      const next = element.accid === accid ? null : accid;
-      this.history.do({ type: 'patchElement', elementId: element.id, patch: { accid: next } });
-    });
-    this.onStateChange(this);
+    return null;
+  }
+
+  get activeAccidental() {
+    const target=this.accidentalTarget();
+    return (target?target.note.accid:this.armed.accid)||null;
+  }
+
+  setAccidental(accid) {
+    const current=this.activeAccidental;
+    const next=!accid||current===accid?null:accid;
+    const target=this.accidentalTarget();
+    if(!target){
+      this.armed.accid=next;
+      this.onStateChange(this);
+      return;
+    }
+    this.armed.accid=null;
+    if(current===next){this.onStateChange(this);return;}
+    const {element,note}=target;
+    const patch=element.kind==='note'?{accid:next}:
+      {notes:element.notes.map(n=>n.id===note.id?{...n,accid:next}:n)};
+    this.history.do({type:'patchElement',elementId:element.id,patch});
+    this.render();
+    this.refreshHighlight();
   }
 
   setRestMode(on) {

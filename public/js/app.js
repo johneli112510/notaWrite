@@ -420,8 +420,11 @@ function syncChrome() {
   const chordPad = $('[data-chord]');
   chordPad.classList.toggle('is-on', armed.chord);
   chordPad.setAttribute('aria-pressed', String(armed.chord));
+  const accidental=editor.activeAccidental;
   document.querySelectorAll('[data-accid]').forEach((pad) => {
-    pad.classList.toggle('is-on', pad.dataset.accid === armed.accid);
+    const active=pad.dataset.accid===(accidental||'none');
+    pad.classList.toggle('is-on',active);
+    pad.setAttribute('aria-pressed',String(active));
   });
 
   const marks = editor.selectedMarkings;
@@ -487,7 +490,7 @@ function wireChrome() {
     else if ('dot' in d) editor.toggleDot();
     else if ('tie' in d) editor.toggleTie();
     else if ('slur' in d) editor.toggleSlur();
-    else if (d.accid) editor.setAccidental(d.accid);
+    else if (d.accid) editor.setAccidental(d.accid==='none'?null:d.accid);
     else if ('rest' in d) editor.setRestMode(!editor.armed.rest);
     else if ('chord' in d) {
       const on = !editor.armed.chord;
